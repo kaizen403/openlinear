@@ -38,9 +38,9 @@ OpenLinear is a monorepo with four main components: a Next.js desktop UI (`apps/
 
 ## Authentication
 
-GitHub OAuth is the primary login method for human users. The OAuth flow exchanges a code for a GitHub access token, upserts the user, stores the (AES-256-GCM encrypted) `accessToken` in the database, and redirects back to the frontend with a JWT in the URL. Scopes requested: `read:user user:email repo`.
+Local session login is the primary path for human users. `POST /api/auth/local` mints a JWT. When the GitHub CLI is authenticated on the machine running the API, that session is bound to the CLI GitHub account. GitHub repo, clone, push, and PR access uses `gh auth token`. There is no GitHub OAuth app.
 
-Two additional auth mechanisms exist alongside GitHub OAuth:
+Two additional auth mechanisms exist alongside local session login:
 - **Personal Access Tokens (PAT)** — format `ol_pat_<32-hex>`, SHA-256 hashed at rest, scoped. Used by MCP, the CLI, and API clients (`Authorization: Bearer ol_pat_…`).
 - **TOTP two-factor authentication** — optional per-user (`/api/auth/2fa`), with backup codes.
 
@@ -57,7 +57,7 @@ After login, all AI provider keys (OpenAI, Anthropic, etc.) are managed by OpenC
 
 ### GitHub Token Usage
 
-The `User.accessToken` (GitHub OAuth token) is used for:
+The GitHub CLI token (`gh auth token`) is used for:
 - Fetching user repositories (`GET https://api.github.com/user/repos`)
 - Cloning repos with auth (`https://oauth2:{token}@github.com/...`)
 - Creating PRs via GitHub API (`POST /repos/{owner}/{repo}/pulls`)
@@ -295,7 +295,7 @@ Tag push (`v*`) triggers desktop distribution:
 ```
 User
   ├── id, githubId, username, email, avatarUrl
-  ├── accessToken (GitHub OAuth)
+  ├── accessToken (legacy GitHub token column; live access uses `gh`)
   └── teams, settings
 
 Project
@@ -321,9 +321,7 @@ Settings
 |----------|-------------|---------|
 | `DATABASE_URL` | PostgreSQL connection | — |
 | `JWT_SECRET` | Secret for signing JWTs | — |
-| `GITHUB_CLIENT_ID` | GitHub OAuth app client ID | — |
-| `GITHUB_CLIENT_SECRET` | GitHub OAuth app client secret | — |
-| `GITHUB_REDIRECT_URI` | GitHub OAuth callback URL | `http://localhost:3001/api/auth/github/callback` |
+| GitHub CLI | `gh auth login` on the API host; OpenLinear reads `gh auth token` | — |
 | `REPOS_DIR` | Host path for cloned repos | `/tmp/openlinear-repos` |
 | `API_PORT` | API server port | `3001` |
 | `CORS_ORIGIN` | Allowed CORS origin | `http://localhost:3000` |

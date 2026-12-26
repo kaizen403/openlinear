@@ -11,7 +11,7 @@ import { createHash, generateKeyPairSync, randomUUID, verify, type KeyObject } f
 import http, { type Server } from 'node:http';
 import jwt from 'jsonwebtoken';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { decryptToken, encryptToken, prisma } from '@openlinear/db';
+import { decryptToken, prisma } from '@openlinear/db';
 import { createApp } from '../app';
 import { readGitCredentialFallbackPolicy, readGitHubAppConfig, resolveGitHubApiBaseUrl } from '../services/github-app-config';
 import { clearGitHubAppCaches, excessPermissions, missingPermissions } from '../services/github-app';
@@ -24,7 +24,7 @@ const APP_ID = '424242';
 const SLUG = 'openlinear-test';
 const OAUTH_TOKEN = `gho_w10a_${RUN}_token_value_0123456789ab`;
 const ids = { users: [] as string[], workspaces: [] as string[], repositories: [] as string[] };
-const APP_ENV_KEYS = ['GITHUB_APP_ID', 'GITHUB_APP_PRIVATE_KEY', 'GITHUB_APP_SLUG', 'GITHUB_APP_WEBHOOK_SECRET', 'OPENLINEAR_GITHUB_API_URL', 'OPENLINEAR_GIT_CREDENTIAL_FALLBACK'] as const;
+const APP_ENV_KEYS = ['GITHUB_APP_ID', 'GITHUB_APP_PRIVATE_KEY', 'GITHUB_APP_SLUG', 'GITHUB_APP_WEBHOOK_SECRET', 'OPENLINEAR_GITHUB_API_URL', 'OPENLINEAR_GIT_CREDENTIAL_FALLBACK', 'OPENLINEAR_GH_TOKEN'] as const;
 const savedEnv: Partial<Record<(typeof APP_ENV_KEYS)[number], string | undefined>> = {};
 
 let server: Server | undefined;
@@ -217,6 +217,7 @@ function grants(attemptId: string) {
 
 beforeAll(async () => {
   for (const key of APP_ENV_KEYS) savedEnv[key] = process.env[key];
+  process.env.OPENLINEAR_GH_TOKEN = OAUTH_TOKEN;
 
   fakeServer = http.createServer((req, res) => {
     handleFake(req, res).catch(() => send(res, 500, { message: 'fake crashed' }));
@@ -227,7 +228,7 @@ beforeAll(async () => {
   fakeBase = `http://127.0.0.1:${fakeAddress.port}`;
 
   const owner = await prisma.user.create({
-    data: { username: `w10a-owner-${RUN}`, email: `w10a-owner-${RUN}@example.com`, accessToken: encryptToken(OAUTH_TOKEN) },
+    data: { username: `w10a-owner-${RUN}`, email: `w10a-owner-${RUN}@example.com` },
   });
   ownerId = owner.id;
   ids.users.push(owner.id);

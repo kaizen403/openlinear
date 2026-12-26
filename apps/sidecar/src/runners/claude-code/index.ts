@@ -28,6 +28,7 @@ import {
   type RunnerProcess,
   type RunnerProcessSpec,
 } from '../shared/sandboxed-process';
+import { resolveClaudeSession } from '../../providers/session';
 import {
   type ClaudeBinary,
   claudeCredentialsFile,
@@ -388,19 +389,25 @@ export class ClaudeCodeRunner implements AgentRunner {
     } catch {
       return false;
     }
-    const configDir = mode === 'trusted-host'
-      ? (this.env.CLAUDE_CONFIG_DIR ?? join(this.env.HOME ?? homedir(), '.claude'))
-      : runnerRuntimeDir('claude-code', worktree, this.env, this.platform);
+    const providerHome = resolveClaudeSession(this.env)?.homePath ?? null;
+    const configDir = providerHome
+      ?? (mode === 'trusted-host'
+        ? (this.env.CLAUDE_CONFIG_DIR ?? join(this.env.HOME ?? homedir(), '.claude'))
+        : runnerRuntimeDir('claude-code', worktree, this.env, this.platform));
     if (!configDir) return false;
     return findSessionFile(join(configDir, 'projects'), (name) => name === `${sessionId}.jsonl`, 1);
   }
 
   private async launchRun(run: RunInput): Promise<RunnerProcess> {
-    const binary = await this.usableBinary();
+    const session = resolveClaudeSession(this.env);
+    const binary = session?.binary && !this.options.resolveBinary
+      ? { path: session.binary, readRoot: null, source: 'path' as const }
+      : await this.usableBinary();
     const apiKey = run.env.ANTHROPIC_API_KEY || undefined;
     const baseHost = httpsHost(run.env.ANTHROPIC_BASE_URL);
     const baseUrl = baseHost ? run.env.ANTHROPIC_BASE_URL : undefined;
-    const loginFiles = this.loginPlan(apiKey);
+    const sessionHome = session?.homePath ?? null;
+    const loginFiles = sessionHome ? [] : this.loginPlan(apiKey);
     const egressHosts = [
       // OAuth refresh/profile for a subscription login.
       ...(loginFiles.length > 0 ? ['platform.claude.com'] : []),
@@ -427,17 +434,23 @@ export class ClaudeCodeRunner implements AgentRunner {
       runner: 'claude-code',
       worktree: run.worktree,
       binary: binary.path,
-      argv: () => args,
+      argv: () => [...args, ...(session?.launchArgs ?? [])],
       enforceEnv: (dirs) => ({
         ...runtimeEnv,
-        // Private config dir: transcripts for resume, no access to the
-        // user's other projects, no persistent settings/hooks outside.
-        CLAUDE_CONFIG_DIR: dirs.runtime,
+        ...session?.environment,
+        // T3-style: keep the CLI's own config dir when a provider instance
+        // is configured; otherwise isolate transcripts in the attempt runtime.
+        CLAUDE_CONFIG_DIR: sessionHome ?? dirs.runtime,
         CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
       }),
-      hostEnv: () => this.hostEnv(runtimeEnv),
+      hostEnv: () => this.hostEnv({
+        ...runtimeEnv,
+        ...session?.environment,
+        ...(sessionHome ? { CLAUDE_CONFIG_DIR: sessionHome } : {}),
+      }),
       readRoots: binary.readRoot ? [binary.readRoot] : [],
       loginFiles,
+      sessionHomes: session?.writableHomes,
       egressProviders: ['anthropic'],
       egressHosts,
     });

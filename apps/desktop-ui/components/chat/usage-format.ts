@@ -1,4 +1,4 @@
-import type { ChatBudgetDimension, ChatBudgetScope, ChatBudgetStatus, ChatCostBasis, ChatTurnUsage, ModelUsageTotals } from "@/lib/api/chat";
+import type { ChatBudgetDimension, ChatBudgetScope, ChatBudgetStatus, ChatCostBasis, ChatTurnUsage, ModelUsageGroup, ModelUsageTotals } from "@/lib/api/chat";
 import type { SessionUsage } from "@/hooks/chat-stream-state";
 
 /**
@@ -157,4 +157,129 @@ export function describeBudget(budget: ChatBudgetStatus): UsageCopy | null {
 export function formatPercent(rate: number | null): string {
   if (rate === null || !Number.isFinite(rate)) return "n/a";
   return `${Math.round(rate * 100)}%`;
+}
+
+const PROVIDER_LABELS: Record<string, string> = {
+  fireworks: "Fireworks",
+  openai: "OpenAI",
+  azure_openai: "Azure OpenAI",
+  openrouter: "OpenRouter",
+  anthropic: "Anthropic",
+  moonshot: "Moonshot",
+  deepseek: "DeepSeek",
+  together: "Together",
+  groq: "Groq",
+  openai_compatible: "OpenAI-compatible",
+  codex: "Codex",
+  claudeAgent: "Claude",
+  grok: "Grok",
+  opencode: "OpenCode",
+  cursor: "Cursor",
+  local: "Local",
+};
+
+export function providerDisplayName(
+  provider: string,
+  detected: ReadonlyArray<{ id: string; displayName: string }> = [],
+): string {
+  const match = detected.find((item) => item.id === provider);
+  if (match?.displayName) return match.displayName;
+  if (PROVIDER_LABELS[provider]) return PROVIDER_LABELS[provider];
+  const driver = provider.split("-")[0] ?? provider;
+  return PROVIDER_LABELS[driver] ?? provider;
+}
+
+export interface ProviderUsageRow {
+  provider: string;
+  label: string;
+  calls: number;
+  models: string[];
+  totals: ModelUsageTotals;
+}
+
+function emptyTotals(): ModelUsageTotals {
+  return {
+    calls: 0,
+    callsWithUsage: 0,
+    callsWithoutUsage: 0,
+    inputTokens: null,
+    outputTokens: null,
+    cacheReadTokens: null,
+    cacheWriteTokens: null,
+    reasoningTokens: null,
+    cacheHitRate: null,
+    cost: { knownUsd: null, coverage: "none", byBasis: { provider_reported: 0, estimated: 0, unknown: 0 } },
+  };
+}
+
+function addNullable(left: number | null, right: number | null): number | null {
+  if (left === null && right === null) return null;
+  return (left ?? 0) + (right ?? 0);
+}
+
+function mergeTotals(left: ModelUsageTotals, right: ModelUsageTotals): ModelUsageTotals {
+  const byBasis = {
+    provider_reported: left.cost.byBasis.provider_reported + right.cost.byBasis.provider_reported,
+    estimated: left.cost.byBasis.estimated + right.cost.byBasis.estimated,
+    unknown: left.cost.byBasis.unknown + right.cost.byBasis.unknown,
+  };
+  const known = byBasis.provider_reported + byBasis.estimated;
+  const calls = left.calls + right.calls;
+  const knownUsd = known > 0 ? (left.cost.knownUsd ?? 0) + (right.cost.knownUsd ?? 0) : null;
+  const inputTokens = addNullable(left.inputTokens, right.inputTokens);
+  const cacheReadTokens = addNullable(left.cacheReadTokens, right.cacheReadTokens);
+  return {
+    calls,
+    callsWithUsage: left.callsWithUsage + right.callsWithUsage,
+    callsWithoutUsage: left.callsWithoutUsage + right.callsWithoutUsage,
+    inputTokens,
+    outputTokens: addNullable(left.outputTokens, right.outputTokens),
+    cacheReadTokens,
+    cacheWriteTokens: addNullable(left.cacheWriteTokens, right.cacheWriteTokens),
+    reasoningTokens: addNullable(left.reasoningTokens, right.reasoningTokens),
+    cacheHitRate: inputTokens && cacheReadTokens !== null ? cacheReadTokens / inputTokens : null,
+    cost: {
+      knownUsd: knownUsd === null ? null : Math.round(knownUsd * 1e6) / 1e6,
+      coverage: calls === 0 || known === 0 ? "none" : known === calls ? "complete" : "partial",
+      byBasis,
+    },
+  };
+}
+
+/** Roll model groups up to one row per provider, keeping detected providers even at zero calls. */
+export function groupUsageByProvider(
+  groups: readonly ModelUsageGroup[],
+  detected: ReadonlyArray<{ id: string; displayName: string }> = [],
+): ProviderUsageRow[] {
+  const rows = new Map<string, ProviderUsageRow>();
+  for (const item of detected) {
+    rows.set(item.id, {
+      provider: item.id,
+      label: item.displayName || providerDisplayName(item.id, detected),
+      calls: 0,
+      models: [],
+      totals: emptyTotals(),
+    });
+  }
+  for (const group of groups) {
+    const current = rows.get(group.provider) ?? {
+      provider: group.provider,
+      label: providerDisplayName(group.provider, detected),
+      calls: 0,
+      models: [],
+      totals: emptyTotals(),
+    };
+    current.totals = mergeTotals(current.totals, group);
+    current.calls = current.totals.calls;
+    if (group.model && !current.models.includes(group.model)) current.models.push(group.model);
+    rows.set(group.provider, current);
+  }
+  const detectedIds = new Set(detected.map((item) => item.id));
+  return [...rows.values()].sort((left, right) => {
+    const leftDetected = detectedIds.has(left.provider) ? 0 : 1;
+    const rightDetected = detectedIds.has(right.provider) ? 0 : 1;
+    if (leftDetected !== rightDetected) return leftDetected - rightDetected;
+    if (right.calls !== left.calls) return right.calls - left.calls;
+    return left.label.localeCompare(right.label);
+  });
 }

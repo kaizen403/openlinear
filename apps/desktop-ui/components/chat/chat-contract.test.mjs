@@ -14,8 +14,13 @@ vi.mock('@/lib/api/chat', async (importOriginal) => ({
   ...(await importOriginal()),
   fetchModelUsage: vi.fn(),
 }))
+vi.mock('@/lib/api/providers', async (importOriginal) => ({
+  ...(await importOriginal()),
+  fetchProviders: vi.fn(),
+}))
 
 const { fetchModelUsage } = await import('@/lib/api/chat')
+const { fetchProviders } = await import('@/lib/api/providers')
 const { ConfirmationCard } = await import('./confirmation-card.tsx')
 const { ToolCallCard } = await import('./tool-call-card.tsx')
 const { ChatMessage } = await import('./chat-message.tsx')
@@ -159,6 +164,7 @@ describe('budget in the usage view', () => {
   })
 
   it('renders the budget above the 30-day report', async () => {
+    fetchProviders.mockResolvedValueOnce({ providers: [], defaultModelSelection: null, checkedAt: '2026-09-26T00:00:00.000Z' })
     fetchModelUsage.mockResolvedValueOnce({
       since: '2026-09-26T00:00:00.000Z',
       days: 30,
@@ -172,5 +178,34 @@ describe('budget in the usage view', () => {
     expect(await screen.findByText('Chat budget almost used up')).toBeTruthy()
     expect(document.querySelector('[data-budget-state="warning"]')).toBeTruthy()
     expect(fetchModelUsage).toHaveBeenCalledWith({ days: 30, workspaceId: 'w1' })
+  })
+
+  it('groups the 30-day report by detected provider', async () => {
+    fetchProviders.mockResolvedValueOnce({
+      providers: [
+        { id: 'grok', displayName: 'Grok', enabled: true },
+        { id: 'codex', displayName: 'Codex', enabled: true },
+      ],
+      defaultModelSelection: null,
+      checkedAt: '2026-09-26T00:00:00.000Z',
+    })
+    fetchModelUsage.mockResolvedValueOnce({
+      since: '2026-09-26T00:00:00.000Z',
+      days: 30,
+      workspaceId: 'w1',
+      surface: null,
+      totals: { calls: 3, callsWithUsage: 0, callsWithoutUsage: 3, inputTokens: null, outputTokens: null, cacheReadTokens: null, cacheWriteTokens: null, reasoningTokens: null, cacheHitRate: null, cost: { knownUsd: null, coverage: 'none', byBasis: { provider_reported: 0, estimated: 0, unknown: 3 } } },
+      groups: [
+        { surface: 'chat.turn', provider: 'grok', model: 'grok-4.6', calls: 2, callsWithUsage: 0, callsWithoutUsage: 2, inputTokens: null, outputTokens: null, cacheReadTokens: null, cacheWriteTokens: null, reasoningTokens: null, cacheHitRate: null, cost: { knownUsd: null, coverage: 'none', byBasis: { provider_reported: 0, estimated: 0, unknown: 2 } } },
+        { surface: 'chat.turn', provider: 'fireworks', model: 'accounts/fireworks/models/kimi-k2p6', calls: 1, callsWithUsage: 0, callsWithoutUsage: 1, inputTokens: null, outputTokens: null, cacheReadTokens: null, cacheWriteTokens: null, reasoningTokens: null, cacheHitRate: null, cost: { knownUsd: null, coverage: 'none', byBasis: { provider_reported: 0, estimated: 0, unknown: 1 } } },
+      ],
+      budget: null,
+    })
+    render(createElement(ModelUsageReportView, { workspaceId: 'w1' }))
+    expect(await screen.findByText('Grok')).toBeTruthy()
+    expect(screen.getByText('Codex')).toBeTruthy()
+    expect(screen.getByText('Fireworks')).toBeTruthy()
+    expect(screen.getByText('grok-4.6')).toBeTruthy()
+    expect(screen.queryByText('accounts/fireworks/models/kimi-k2p6')).toBeTruthy()
   })
 })

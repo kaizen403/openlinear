@@ -248,6 +248,7 @@ describe('W07a: v2 by default — follow-up turns and the soak', () => {
   }
 
   beforeAll(async () => {
+    process.env.OPENLINEAR_GH_TOKEN = `gho_e2e_${RUN}_token_value_0123456789abcd`;
     root = mkdtempSync(join(tmpdir(), 'ol-v2native-e2e-'));
     const home = join(root, 'home');
     appData = join(root, 'app');

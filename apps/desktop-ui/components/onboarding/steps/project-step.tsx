@@ -195,7 +195,7 @@ const GitHubRepoList = memo(function GitHubRepoList({
     return (
       <div className="text-center py-6 space-y-2">
         <Github className="w-8 h-8 mx-auto text-linear-text-tertiary" />
-        <p className="text-sm text-linear-text-secondary">Connect GitHub in Settings to see your repos.</p>
+        <p className="text-sm text-linear-text-secondary">No repositories are available.</p>
       </div>
     )
   }

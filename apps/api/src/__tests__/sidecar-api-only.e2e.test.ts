@@ -97,6 +97,7 @@ describe('W03a: API-only sidecar end to end', () => {
   }
 
   beforeAll(async () => {
+    process.env.OPENLINEAR_GH_TOKEN = `gho_e2e_${RUN}_token_value_0123456789abcd`;
     root = mkdtempSync(join(tmpdir(), 'ol-w03a-e2e-'));
     const home = join(root, 'home');
     const appData = join(root, 'app');

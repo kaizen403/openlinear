@@ -172,7 +172,10 @@ else
 fi
 
 EXECUTABLE=""
-RAW_BINARY="apps/desktop/src-tauri/target/release/openlinear-desktop"
+RAW_BINARY="apps/desktop/src-tauri/target/release/OpenLinear"
+if [ ! -x "$RAW_BINARY" ]; then
+    RAW_BINARY="apps/desktop/src-tauri/target/release/openlinear-desktop"
+fi
 APPIMAGE_CANDIDATE="$(find "$BUNDLE_DIR/appimage" -maxdepth 1 -type f -name "*.AppImage" 2>/dev/null | head -1 || true)"
 
 if [ -n "$APPIMAGE_CANDIDATE" ]; then

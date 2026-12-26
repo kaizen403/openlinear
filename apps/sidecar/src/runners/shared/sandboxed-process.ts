@@ -75,6 +75,12 @@ export interface RunnerProcessSpec {
   readFiles?: string[];
   readRoots?: string[];
   loginFiles?: LoginFileAllowance[];
+  /**
+   * T3-style CLI session homes (CODEX_HOME / CLAUDE_CONFIG_DIR). When set,
+   * the sandbox may write these directories so the provider keeps its own
+   * login and session files instead of an isolated runtime copy.
+   */
+  sessionHomes?: string[];
   /** Provider ids from PROVIDER_HOSTS whose hosts the proxy allows. */
   egressProviders: string[];
   /** Additional `host[:port]` rules (validated; invalid ones are dropped with a warning). */
@@ -493,8 +499,16 @@ export async function launchRunnerProcess(spec: RunnerProcessSpec, deps: RunnerL
     // Login-file allowances come last so they override the mandatory
     // credential-store denies for exactly these files (read-only).
     const loginRules: FsRule[] = loginReadable.map((path) => ({ action: 'read', path, scope: 'file' }));
-    const policy = loginRules.length > 0
-      ? validatePolicy({ ...built.policy, filesystem: { rules: [...built.policy.filesystem.rules, ...loginRules] } })
+    const sessionRules: FsRule[] = [];
+    for (const home of spec.sessionHomes ?? []) {
+      if (!home.startsWith('/') || !existsSync(home)) continue;
+      const real = realpathOrResolve(home);
+      if (real === '/' || isWithin(realHome, real)) continue;
+      sessionRules.push({ action: 'write', path: real, scope: 'subtree' });
+    }
+    const extraRules = [...loginRules, ...sessionRules];
+    const policy = extraRules.length > 0
+      ? validatePolicy({ ...built.policy, filesystem: { rules: [...built.policy.filesystem.rules, ...extraRules] } })
       : built.policy;
 
     const wrapped = await provider.wrap({ command: spec.binary, args: spec.argv('enforce'), cwd: worktree }, policy);

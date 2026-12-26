@@ -50,6 +50,7 @@ function credential(started: { attemptId: string; token: string }) {
 }
 
 beforeAll(async () => {
+  process.env.OPENLINEAR_GH_TOKEN = `gho_w12a_${RUN}_token_value_0123456789ab`;
   const made = await makeUser('w12a', RUN);
   user = { id: made.id, username: made.username };
   ids.users.push(made.id);
@@ -76,6 +77,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  delete process.env.OPENLINEAR_GH_TOKEN;
   if (server) {
     server.closeAllConnections();
     await new Promise<void>((resolve) => server?.close(() => resolve()));

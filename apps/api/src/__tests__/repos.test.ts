@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import jwt from 'jsonwebtoken';
-import { encryptToken, prisma } from '@openlinear/db';
+import { prisma } from '@openlinear/db';
 import { createApp } from '../app';
-import { exchangeCodeForToken, getGitHubBranches, getGitHubRepos } from '../services/github';
+import { getGitHubBranches, getGitHubRepos } from '../services/github';
 import { testJwtSecret } from './test-env';
 import { useTestServer } from './http';
 
@@ -14,6 +14,7 @@ function generateToken(userId: string, username: string = 'testuser') {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  delete process.env.OPENLINEAR_GH_TOKEN;
 });
 
 describe('Repos API auth', () => {
@@ -44,14 +45,14 @@ describe('GitHub branch route', () => {
   const http = useTestServer(() => app);
 
   it('returns branches for the authenticated user repository', async () => {
+    process.env.OPENLINEAR_GH_TOKEN = 'github-token';
     const user = await prisma.user.upsert({
       where: { githubId: 'repos-branches-user' },
-      update: { accessToken: encryptToken('github-token') },
+      update: {},
       create: {
         githubId: 'repos-branches-user',
         username: 'octo',
         email: 'octo@example.com',
-        accessToken: encryptToken('github-token'),
       },
     });
     const fetchMock = vi.fn().mockResolvedValue(
@@ -78,24 +79,6 @@ describe('GitHub branch route', () => {
 });
 
 describe('GitHub repo service', () => {
-  it('includes the loopback redirect URI when exchanging a desktop OAuth code', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ access_token: 'github-token' }), { status: 200 }),
-    );
-    vi.stubGlobal('fetch', fetchMock);
-
-    await exchangeCodeForToken(
-      'oauth-code',
-      'http://localhost:45678/api/auth/github/callback',
-    );
-
-    const init = fetchMock.mock.calls[0][1] as RequestInit;
-    expect(JSON.parse(String(init.body))).toMatchObject({
-      code: 'oauth-code',
-      redirect_uri: 'http://localhost:45678/api/auth/github/callback',
-    });
-  });
-
   it('returns a paged envelope from /user/repos by default', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(

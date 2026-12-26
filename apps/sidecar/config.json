@@ -1,4 +1,4 @@
 {
-  "model": "openrouter/claude-sonnet-4-20250514",
+  "model": "opencode/big-pickle",
   "$schema": "https://opencode.ai/config.json"
 }

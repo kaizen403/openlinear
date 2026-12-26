@@ -19,7 +19,7 @@ import {
 } from '../lib/chat-llm';
 import { loadChatLLMConfig } from '../lib/chat-llm-config';
 import { buildChatSummaryMessage, buildChatSystemMessage, CHAT_TITLE_PROMPT } from '../lib/chat-prompts';
-import type { CostBasis } from '../lib/llm-usage';
+import type { CostBasis, PricingTable } from '../lib/llm-usage';
 import { assertProjectAccess } from './ownership';
 import { assertWorkspaceRole } from './workspaces';
 import { dispatchTool, getOpenAIFunctionSpecs, getToolEffect, getToolSpecsHash, journalRejectedToolCall } from './chat-tools';
@@ -41,6 +41,13 @@ import { recordModelUsage, type UsageSurface, type UsageStatus } from './model-u
 import { acquireTurnLease, isTurnLeaseLostError, turnInProgressError, type TurnLease } from './chat-turn-lease';
 import { admitChatTurn, type BudgetConsumption, type BudgetRefusal, type TurnBudget } from './chat-budget';
 import { completeMetered, ensureHistorySummary, historySummaryEnabled, type HistorySummary } from './chat-summary';
+import { getLocalChatLLMClient } from './chat-local-provider';
+import {
+  cleanChatTitle,
+  fallbackChatTitle,
+  generateOpenCodeChatTitle,
+  parseTitleResponse,
+} from './chat-title';
 
 /** Token/cost totals for one turn, sent on the `done` chunk when usage was reported. */
 export interface TurnUsageSummary {
@@ -108,6 +115,10 @@ export interface RunChatTurnInput {
   lease?: TurnLease;
   /** Budget reservation from `prepareChatTurn`; settled by the turn. Admitted here when absent. */
   budget?: TurnBudget;
+  /** Local CLI provider chosen in the composer. */
+  localProvider?: { instanceId: string; model: string; effort?: string; contextWindow?: number; fast?: boolean; authorization: string };
+  /** Bearer token used to reach the local sidecar for title generation. */
+  authorization?: string;
 }
 
 interface AccumulatedToolCall {
@@ -225,6 +236,8 @@ class TurnMeter {
     toolsHash?: string;
     /** Budget accounting for each recorded attempt (W15 reservations). */
     onRecorded?: (entry: BudgetConsumption) => Promise<void>;
+    /** `null` keeps local CLI cost unknown instead of applying the hosted price list. */
+    pricing?: PricingTable | null;
   }) {}
 
   private async record(input: {
@@ -260,7 +273,7 @@ class TurnMeter {
       promptHash: this.base.promptHash ?? null,
       toolsHash: this.base.toolsHash ?? null,
       providerRequestId: input.providerRequestId ?? null,
-    });
+    }, this.base.pricing);
     this.calls += 1;
     this.bases.add(recorded.costBasis);
     if (recorded.costUsd === null) this.costUnknown = true;
@@ -366,6 +379,61 @@ function legacyUsage(done: Extract<ChatLLMEvent, { type: 'done' }>): ChatLLMUsag
   };
 }
 
+async function runLocalAutoTitle(input: {
+  sessionId: string;
+  userId: string;
+  userMessage: string;
+  assistantMessage: string;
+  authorization?: string;
+  preferredModel?: { instanceId: string; model: string } | null;
+}): Promise<void> {
+  const fallback = fallbackChatTitle(input.userMessage);
+  const authorization = input.authorization?.trim();
+  if (!authorization) {
+    if (!fallback) return;
+    try {
+      await saveAutoTitle(input.sessionId, input.userId, fallback);
+    } catch (err) {
+      logger.warn({ err, sessionId: input.sessionId }, '[chat] local auto-title failed');
+    }
+    return;
+  }
+  try {
+    const generated = await generateOpenCodeChatTitle({
+      authorization,
+      userMessage: input.userMessage,
+      assistantMessage: input.assistantMessage,
+      preferred: input.preferredModel,
+    });
+    const cleaned = generated?.title || fallback;
+    if (!cleaned) return;
+    await saveAutoTitle(input.sessionId, input.userId, cleaned);
+  } catch (err) {
+    logger.warn({ err, sessionId: input.sessionId }, '[chat] local auto-title failed');
+    if (!fallback) return;
+    try {
+      await saveAutoTitle(input.sessionId, input.userId, fallback);
+    } catch (fallbackErr) {
+      logger.warn({ err: fallbackErr, sessionId: input.sessionId }, '[chat] local auto-title fallback failed');
+    }
+  }
+}
+
+async function saveAutoTitle(sessionId: string, userId: string, title: string): Promise<void> {
+  await transactionWithEvents(async (tx) => {
+    const current = await tx.chatSession.findUnique({
+      where: { id: sessionId },
+      select: { title: true },
+    });
+    if (!current || current.title !== 'New chat') return;
+    const updated = await tx.chatSession.update({
+      where: { id: sessionId },
+      data: { title },
+    });
+    await appendToTarget(tx, userTarget(updated.userId), 'chat:session:updated', updated, userId);
+  });
+}
+
 async function maybeAutoTitle(input: {
   sessionId: string;
   userId: string;
@@ -373,6 +441,11 @@ async function maybeAutoTitle(input: {
   turnId: string;
   userMessage: string;
   assistantMessage: string;
+  localTitle?: boolean;
+  authorization?: string;
+  preferredModel?: { instanceId: string; model: string } | null;
+  allowExistingMessages?: boolean;
+  waitForLocalTitle?: boolean;
 }) {
   const session = await prisma.chatSession.findUnique({
     where: { id: input.sessionId },
@@ -380,10 +453,21 @@ async function maybeAutoTitle(input: {
   });
   if (!session || session.title !== 'New chat') return;
 
-  const userMessageCount = await prisma.chatMessage.count({
-    where: { sessionId: input.sessionId, role: 'user' },
-  });
-  if (userMessageCount !== 1) return;
+  if (!input.allowExistingMessages) {
+    const userMessageCount = await prisma.chatMessage.count({
+      where: { sessionId: input.sessionId, role: 'user' },
+    });
+    if (userMessageCount !== 1) return;
+  }
+
+  if (input.localTitle) {
+    const task = runLocalAutoTitle(input);
+    if (input.waitForLocalTitle) await task;
+    else void task.catch((err: unknown) => {
+      logger.warn({ err, sessionId: input.sessionId }, '[chat] local auto-title task failed');
+    });
+    return;
+  }
 
   // Off the turn's critical path. Bounded: at most two logical attempts (the
   // client separately retries transient provider failures), every attempt
@@ -403,17 +487,11 @@ async function maybeAutoTitle(input: {
       try {
         const rawTitle = await generateTitle(client, meter, `t${attempt}`, input);
         const parsed = parseTitleResponse(rawTitle);
-        const cleaned = parsed.replace(/["""]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60);
+        const cleaned = cleanChatTitle(parsed);
         if (!cleaned) continue;
         // W04b: the title and its event commit together (owner-only audience,
         // as `broadcastToChatSession`).
-        await transactionWithEvents(async (tx) => {
-          const updated = await tx.chatSession.update({
-            where: { id: input.sessionId },
-            data: { title: cleaned },
-          });
-          await appendToTarget(tx, userTarget(updated.userId), 'chat:session:updated', updated, input.userId);
-        });
+        await saveAutoTitle(input.sessionId, input.userId, cleaned);
         return;
       } catch (err) {
         logger.warn({ err, sessionId: input.sessionId, attempt }, '[chat] auto-title failed');
@@ -442,24 +520,6 @@ async function generateTitle(
     json: true,
   });
   return completion.content;
-}
-
-function parseTitleResponse(raw: string): string {
-  const trimmed = raw.trim();
-  if (!trimmed) return '';
-  try {
-    const parsed = JSON.parse(trimmed) as unknown;
-    if (isRecord(parsed) && typeof parsed.title === 'string') {
-      return parsed.title;
-    }
-  } catch {
-    // Fall through to plain text cleanup for test doubles and older providers.
-  }
-  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  if (fenced?.[1]) return parseTitleResponse(fenced[1]);
-  const titleMatch = trimmed.match(/"title"\s*:\s*"([^"]+)"/i);
-  if (titleMatch?.[1]) return titleMatch[1];
-  return trimmed.split('\n').map((line) => line.trim()).filter(Boolean).at(-1) ?? '';
 }
 
 const LEASE_LOST_CHUNK: ErrorChunk = {
@@ -583,7 +643,7 @@ export type PreparedChatTurn =
  * `CHAT_BUDGET_MISCONFIGURED`). Nothing is stored for a refused turn.
  * On success the caller hands both to `runChatTurn`, which releases them.
  */
-export async function prepareChatTurn(input: { sessionId: string; userId: string; workspaceId: string }): Promise<PreparedChatTurn> {
+export async function prepareChatTurn(input: { sessionId: string; userId: string; workspaceId: string; skipCostMetering?: boolean }): Promise<PreparedChatTurn> {
   const turnId = randomUUID();
   const acquired = await acquireTurnLease(input.sessionId, turnId);
   if (!acquired.ok) {
@@ -591,7 +651,13 @@ export async function prepareChatTurn(input: { sessionId: string; userId: string
     return { ok: false, status: 409, ...refusal };
   }
   try {
-    const admission = await admitChatTurn({ workspaceId: input.workspaceId, userId: input.userId, sessionId: input.sessionId, turnId });
+    const admission = await admitChatTurn({
+      workspaceId: input.workspaceId,
+      userId: input.userId,
+      sessionId: input.sessionId,
+      turnId,
+      skipCostMetering: input.skipCostMetering,
+    });
     if (!admission.ok) {
       await acquired.lease.release();
       const { status, code, message, details } = admission.refusal;
@@ -645,7 +711,13 @@ export async function* runChatTurn(input: RunChatTurnInput): AsyncIterable<ChatC
       lease = acquired.lease;
     }
     if (!budget) {
-      const admission = await admitChatTurn({ workspaceId: session.workspaceId, userId: input.userId, sessionId: session.id, turnId });
+      const admission = await admitChatTurn({
+        workspaceId: session.workspaceId,
+        userId: input.userId,
+        sessionId: session.id,
+        turnId,
+        skipCostMetering: Boolean(input.localProvider),
+      });
       if (!admission.ok) {
         stopCode = admission.refusal.code;
         yield refusalChunk(admission.refusal);
@@ -691,7 +763,11 @@ export async function* runChatTurn(input: RunChatTurnInput): AsyncIterable<ChatC
     const limits = runtimeLimits();
     turnSignal = createTurnSignal(limits.turnTimeoutMs, [input.abortSignal, activeLease.signal]);
     const signal = turnSignal.signal;
-    const client = getChatLLMClient();
+
+    const localTurn = Boolean(input.localProvider);
+    const client = input.localProvider
+      ? getLocalChatLLMClient(input.localProvider)
+      : getChatLLMClient();
     const tools = getOpenAIFunctionSpecs();
     const meter = new TurnMeter({
       client,
@@ -702,7 +778,9 @@ export async function* runChatTurn(input: RunChatTurnInput): AsyncIterable<ChatC
       turnId,
       promptHash: stablePrefixHash(tools),
       toolsHash: getToolSpecsHash(),
-      onRecorded: (entry) => activeBudget.consume(entry),
+      ...(localTurn
+        ? { pricing: null }
+        : { onRecorded: (entry: BudgetConsumption) => activeBudget.consume(entry) }),
     });
     const userConfirmations = collectUserConfirmations(input.userMessage, input.confirmationTokens);
     const usedToolCallIds = new Set<string>();
@@ -724,7 +802,7 @@ export async function* runChatTurn(input: RunChatTurnInput): AsyncIterable<ChatC
      */
     const endEarly = async (chunk: ErrorChunk, partial: string): Promise<ChatChunk[]> => {
       stopCode = chunk.code;
-      const summary = meter.summary();
+      const summary = meter?.summary();
       const usage = summary ? toJsonInput(summary) : Prisma.DbNull;
       try {
         if (partial.trim()) {
@@ -742,11 +820,24 @@ export async function* runChatTurn(input: RunChatTurnInput): AsyncIterable<ChatC
           logger.warn({ err: error, sessionId: session.id, turnId }, '[chat] could not mark an interrupted turn in history');
         }
       }
+      if (input.localProvider) {
+        await maybeAutoTitle({
+          sessionId: session.id,
+          userId: input.userId,
+          workspaceId: session.workspaceId,
+          turnId,
+          userMessage: input.userMessage,
+          assistantMessage: partial,
+          localTitle: true,
+          authorization: input.localProvider.authorization ?? input.authorization,
+          preferredModel: { instanceId: input.localProvider.instanceId, model: input.localProvider.model },
+        });
+      }
       return [...drainReconciled(), chunk];
     };
 
     let summary: HistorySummary | null = null;
-    if (historySummaryEnabled()) {
+    if (!localTurn && historySummaryEnabled() && meter) {
       const summaryMeter = new TurnMeter({
         client,
         surface: 'chat.summary',
@@ -802,9 +893,12 @@ export async function* runChatTurn(input: RunChatTurnInput): AsyncIterable<ChatC
       let failure: ErrorChunk | null = null;
 
       // One deterministic trim-and-retry when the provider reports a context
-      // overflow; a second overflow is reported to the user.
-      for (let overflowAttempt = 0; ; overflowAttempt += 1) {
-        const key = `r${round}o${overflowAttempt}`;
+      // overflow; a second overflow is reported to the user. Local CLI turns
+      // also retry once when the sidecar reports a malformed tool call.
+      let overflowAttempt = 0;
+      let malformedAttempt = 0;
+      for (;;) {
+        const key = `r${round}o${overflowAttempt}m${malformedAttempt}`;
         attemptKey = key;
         assistantContent = '';
         toolCallMap = new Map();
@@ -834,13 +928,13 @@ export async function* runChatTurn(input: RunChatTurnInput): AsyncIterable<ChatC
                 arguments: existing.arguments + (event.argumentsDelta ?? ''),
               });
             } else if (event.type === 'retry') {
-              await meter.retried(key, round, event.failure);
+              await meter?.retried(key, round, event.failure);
             } else if (event.type === 'done') {
               done = event;
             }
           }
         } catch (error) {
-          await meter.failed(key, round, error, Date.now() - roundStartedAt);
+          await meter?.failed(key, round, error, Date.now() - roundStartedAt);
           if (isContextOverflowError(error) && !produced && overflowAttempt === 0 && !signal.aborted) {
             const trimmed = trimMessagesForOverflow(messages);
             logger.info(
@@ -848,6 +942,29 @@ export async function* runChatTurn(input: RunChatTurnInput): AsyncIterable<ChatC
               '[chat] context overflow: trimmed the history window and retrying once',
             );
             messages = trimmed.messages;
+            overflowAttempt += 1;
+            continue;
+          }
+          if (
+            localTurn
+            && error instanceof ChatLLMError
+            && error.code === 'MALFORMED_TOOL_CALL'
+            && !produced
+            && malformedAttempt === 0
+            && !signal.aborted
+          ) {
+            logger.info(
+              { sessionId: session.id, turnId, round },
+              '[chat] local model returned a malformed tool call; retrying once',
+            );
+            messages = [
+              ...messages,
+              {
+                role: 'user',
+                content: `The previous tool call could not be parsed: ${error.message}. Reply with valid tool-call JSON or a final answer. Nothing was executed.`,
+              },
+            ];
+            malformedAttempt += 1;
             continue;
           }
           failure = providerErrorToChunk(error, signal);
@@ -864,11 +981,11 @@ export async function* runChatTurn(input: RunChatTurnInput): AsyncIterable<ChatC
         // The stream ended without a terminal event: an incomplete answer is
         // not reported as a completed one.
         const truncated = new ChatLLMError('LLM_STREAM_TRUNCATED', 'The model stream ended before the response was complete', 502, { kind: 'stream' });
-        await meter.failed(attemptKey, round, truncated, Date.now() - roundStartedAt);
+        await meter?.failed(attemptKey, round, truncated, Date.now() - roundStartedAt);
         yield* await endEarly(providerErrorToChunk(truncated, signal), assistantContent);
         return;
       }
-      await meter.succeeded(attemptKey, round, done, Date.now() - roundStartedAt);
+      await meter?.succeeded(attemptKey, round, done, Date.now() - roundStartedAt);
 
       const toolCalls = accumulatedToToolCalls(Array.from(toolCallMap.values()), round, turnId, usedToolCallIds);
       if (toolCalls.length > 0 && done.finishReason === 'length') {
@@ -882,7 +999,7 @@ export async function* runChatTurn(input: RunChatTurnInput): AsyncIterable<ChatC
       }
 
       if (toolCalls.length === 0) {
-        const usage = meter.summary();
+        const usage = meter?.summary();
         const finishReason = done.finishReason && done.finishReason !== 'stop' ? done.finishReason : undefined;
         let assistantId: string;
         try {
@@ -917,6 +1034,11 @@ export async function* runChatTurn(input: RunChatTurnInput): AsyncIterable<ChatC
           turnId,
           userMessage: input.userMessage,
           assistantMessage: assistantContent,
+          localTitle: localTurn,
+          authorization: input.localProvider?.authorization ?? input.authorization,
+          preferredModel: input.localProvider
+            ? { instanceId: input.localProvider.instanceId, model: input.localProvider.model }
+            : null,
         });
         return;
       }
@@ -1023,5 +1145,61 @@ export async function* runChatTurn(input: RunChatTurnInput): AsyncIterable<ChatC
     turnSignal?.dispose();
     await budget?.settle(stopCode);
     await lease?.release();
+  }
+}
+
+const untitledTitleJobs = new Set<string>();
+
+/** Name leftover "New chat" sessions that already have a first user message. */
+export async function titleUntitledChatSessions(input: {
+  userId: string;
+  workspaceId: string;
+  authorization: string;
+}): Promise<void> {
+  const jobKey = `${input.userId}:${input.workspaceId}`;
+  if (untitledTitleJobs.has(jobKey)) return;
+  untitledTitleJobs.add(jobKey);
+  try {
+    const sessions = await prisma.chatSession.findMany({
+      where: {
+        userId: input.userId,
+        workspaceId: input.workspaceId,
+        archivedAt: null,
+        title: 'New chat',
+        messages: { some: { role: 'user' } },
+      },
+      orderBy: { updatedAt: 'desc' },
+      take: 8,
+      select: {
+        id: true,
+        messages: {
+          where: { role: { in: ['user', 'assistant'] } },
+          orderBy: { createdAt: 'asc' },
+          take: 4,
+          select: { role: true, content: true },
+        },
+      },
+    });
+    for (const session of sessions) {
+      const userMessage = session.messages.find((row) => row.role === 'user')?.content?.trim() ?? '';
+      if (!userMessage) continue;
+      const assistantMessage = session.messages.find((row) => row.role === 'assistant')?.content?.trim() ?? '';
+      await maybeAutoTitle({
+        sessionId: session.id,
+        userId: input.userId,
+        workspaceId: input.workspaceId,
+        turnId: `title:${session.id}`,
+        userMessage,
+        assistantMessage,
+        localTitle: true,
+        authorization: input.authorization,
+        allowExistingMessages: true,
+        waitForLocalTitle: true,
+      });
+    }
+  } catch (err) {
+    logger.warn({ err, workspaceId: input.workspaceId }, '[chat] untitled session naming failed');
+  } finally {
+    untitledTitleJobs.delete(jobKey);
   }
 }

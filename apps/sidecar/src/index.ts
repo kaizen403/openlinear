@@ -13,6 +13,7 @@ import { assertSidecarPersistenceMode, shouldUsePrisma, withCloudApiRequested } 
 import { RunJournal } from './journal/sqlite';
 import { gcLocalWorktrees } from './workspace/local-worktree';
 import { assertReposDirSafe } from './services/repo-storage';
+import { ensureProviderStore } from './providers/store';
 
 const PORT = Number(process.env.API_PORT ?? 3001);
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:3000';
@@ -87,6 +88,7 @@ export async function start() {
   // Authentication and persistence go through OPENLINEAR_API_URL.
   validateSidecarEnv();
   assertReposDirSafe();
+  ensureProviderStore();
   let boundPort = PORT;
   const app = createSidecarApp({ port: () => boundPort });
   registerShutdownHandlers();

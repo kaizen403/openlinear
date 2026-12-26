@@ -397,6 +397,7 @@ export interface SendMessageOptions {
    * control. The server treats them exactly like a code typed in `content`.
    */
   confirmationTokens?: string[];
+  model?: { instanceId: string; model: string; effort?: string; contextWindow?: number; fast?: boolean };
   signal?: AbortSignal;
   onChunk: (chunk: ChatChunk) => void;
   onError?: (error: Error) => void;
@@ -421,10 +422,17 @@ function errorFromChunk(chunk: ChatChunk): ChatStreamError {
  * before either — `CHAT_STREAM_INTERRUPTED`). Nothing is reported after the
  * caller aborts.
  */
-export async function sendChatMessage({ sessionId, content, attachmentIds, confirmationTokens, signal, onChunk, onError, onDone }: SendMessageOptions): Promise<void> {
+export async function sendChatMessage({ sessionId, content, attachmentIds, confirmationTokens, model, signal, onChunk, onError, onDone }: SendMessageOptions): Promise<void> {
   const body: Record<string, unknown> = { content };
   if (attachmentIds?.length) body.attachmentIds = attachmentIds;
   if (confirmationTokens?.length) body.confirmationTokens = confirmationTokens;
+  if (model) {
+    body.providerInstanceId = model.instanceId;
+    body.model = model.model;
+    if (model.effort) body.effort = model.effort;
+    if (model.contextWindow) body.contextWindow = model.contextWindow;
+    if (typeof model.fast === 'boolean') body.fast = model.fast;
+  }
 
   let response: Response;
   try {

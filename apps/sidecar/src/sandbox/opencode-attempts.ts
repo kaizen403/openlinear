@@ -5,7 +5,7 @@ import { connect, createServer, type Server } from 'node:net';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { logger } from '../lib/logger';
-import { buildEgressAllowlist } from './egress-allowlist';
+import { buildEgressAllowlist, providerIdsFromModelConfig } from './egress-allowlist';
 import { EgressProxy } from './egress-proxy';
 import { buildSandboxAgentEnv } from './env';
 import { SandboxStartError, SandboxUnavailableError } from './errors';
@@ -455,11 +455,20 @@ export class AttemptServerManager<TClient> {
     } catch (err) {
       logger.warn({ err }, '[Sandbox] could not read model selection from the management server');
     }
-    const configProviders = managementConfig && typeof managementConfig.provider === 'object' && managementConfig.provider !== null
+    const baseAgentConfig = this.deps.agentConfig();
+    const managementProviders = managementConfig && typeof managementConfig.provider === 'object' && managementConfig.provider !== null
       ? managementConfig.provider as Record<string, unknown>
       : null;
+    const agentProviders = typeof baseAgentConfig.provider === 'object' && baseAgentConfig.provider !== null
+      ? baseAgentConfig.provider as Record<string, unknown>
+      : null;
+    const configProviders = managementProviders || agentProviders
+      ? { ...agentProviders, ...managementProviders }
+      : null;
     const allowlist = buildEgressAllowlist({
-      authProviders: auth.providers,
+      // OpenCode's own runtime talks to opencode.ai even when the credential
+      // store is empty (Zen free models). Always include that provider.
+      authProviders: [...auth.providers, 'opencode', ...providerIdsFromModelConfig(managementConfig), ...providerIdsFromModelConfig(baseAgentConfig)],
       configProviders,
       extraHosts: this.env.OPENLINEAR_SANDBOX_ALLOW_HOSTS,
       includeRegistries: this.env.OPENLINEAR_SANDBOX_REGISTRIES !== '0',
@@ -502,7 +511,7 @@ export class AttemptServerManager<TClient> {
         systemRoots: systemReadRoots(this.platform),
       });
       const password = randomBytes(24).toString('base64url');
-      const agentConfig: Record<string, unknown> = { ...this.deps.agentConfig() };
+      const agentConfig: Record<string, unknown> = { ...baseAgentConfig };
       for (const field of ['model', 'small_model', 'provider', 'disabled_providers', 'enabled_providers']) {
         if (managementConfig && managementConfig[field] !== undefined) agentConfig[field] = managementConfig[field];
       }

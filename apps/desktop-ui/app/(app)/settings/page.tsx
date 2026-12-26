@@ -20,11 +20,13 @@ import { AIExecutionSection } from "@/components/settings/ai-execution-section"
 import { RunBudgetsCard } from "@/components/settings/run-budgets-card"
 import { ApprovalModeCard } from "@/components/settings/approval-mode-card"
 import { SecuritySection } from "@/components/settings/security-section"
+import { JiraSyncSection, LinearSyncSection } from "@/components/settings/integration-sync-section"
+import { JiraLogo, LinearLogo } from "@/components/brand/integration-logos"
 
 type SettingsSection =
   | "profile" | "workspaces" | "webhooks" | "general" | "appearance"
   | "ai-execution" | "ai-providers" | "agents"
-  | "security" | "api-keys" | "database"
+  | "security" | "api-keys" | "database" | "jira" | "linear"
 
 const NAV_ITEMS: { id: SettingsSection; label: string; icon: React.ElementType }[] = [
   { id: "profile", label: "Profile", icon: UserIcon },
@@ -39,6 +41,8 @@ const NAV_ITEMS: { id: SettingsSection; label: string; icon: React.ElementType }
   { id: "security", label: "Security & Privacy", icon: Shield },
   { id: "api-keys", label: "API Keys", icon: Key },
   { id: "database", label: "Database", icon: Database },
+  { id: "jira", label: "Jira", icon: JiraLogo },
+  { id: "linear", label: "Linear", icon: LinearLogo },
 ]
 
 function SettingsContent() {
@@ -156,6 +160,8 @@ function SettingsContent() {
       case "agents": return <AgentsSection />
       case "security": return <SecuritySection />
       case "api-keys": return <PersonalAccessTokensSection />
+      case "jira": return <JiraSyncSection />
+      case "linear": return <LinearSyncSection />
       case "database": return (
         <div className="space-y-6">
           <div>

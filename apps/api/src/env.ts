@@ -6,8 +6,7 @@ const REQUIRED_PRODUCTION_ENV = [
   'TOKEN_ENCRYPTION_KEY',
 ] as const;
 
-// GitHub OAuth client credentials are not required: the leaked apps were
-// removed and `/api/auth/github` stays 503 until replacement apps exist.
+// GitHub access uses the GitHub CLI (`gh auth token`). No OAuth app is required.
 
 export function validateStartupEnv(env: NodeJS.ProcessEnv = process.env): void {
   if (env.OPENLINEAR_TRUST_PROXY_AUTH !== undefined) {

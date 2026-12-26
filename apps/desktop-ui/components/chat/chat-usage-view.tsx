@@ -5,12 +5,13 @@ import { Gauge, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { fetchModelUsage, type ModelUsageReport } from "@/lib/api/chat";
+import { fetchProviders, type ProviderSnapshot } from "@/lib/api/providers";
 import { formatApiError } from "@/lib/api/errors";
 import type { SessionUsage } from "@/hooks/chat-stream-state";
-import { describeBudget, describeReportCost, describeSessionUsage, formatExactCount, formatPercent, formatTokenCount } from "./usage-format";
+import { describeBudget, describeReportCost, describeSessionUsage, formatExactCount, formatPercent, formatTokenCount, groupUsageByProvider } from "./usage-format";
 
 const REPORT_DAYS = 30;
-const MAX_GROUPS = 5;
+const MAX_GROUPS = 8;
 
 type ReportState =
   | { kind: "loading" }
@@ -20,10 +21,12 @@ type ReportState =
 /** Model usage over the last 30 days from `GET /api/usage/models` (the caller's own calls). */
 export function ModelUsageReportView({ workspaceId }: { workspaceId?: string | null }) {
   const [state, setState] = useState<ReportState>({ kind: "loading" });
+  const [providers, setProviders] = useState<ProviderSnapshot[]>([]);
 
   useEffect(() => {
     let cancelled = false;
     setState({ kind: "loading" });
+    setProviders([]);
     fetchModelUsage({ days: REPORT_DAYS, ...(workspaceId ? { workspaceId } : {}) })
       .then((report) => {
         if (!cancelled) setState({ kind: "ready", report });
@@ -31,6 +34,11 @@ export function ModelUsageReportView({ workspaceId }: { workspaceId?: string | n
       .catch((error: unknown) => {
         if (!cancelled) setState({ kind: "error", message: formatApiError(error, "Couldn't load model usage.") });
       });
+    fetchProviders()
+      .then((listed) => {
+        if (!cancelled) setProviders(listed.providers ?? []);
+      })
+      .catch(() => undefined);
     return () => {
       cancelled = true;
     };
@@ -48,7 +56,11 @@ export function ModelUsageReportView({ workspaceId }: { workspaceId?: string | n
     return <p className="text-[11px] text-destructive" role="alert">{state.message}</p>;
   }
 
-  const { totals, groups } = state.report;
+  const { totals } = state.report;
+  const detected = providers
+    .filter((provider) => provider.enabled)
+    .map((provider) => ({ id: provider.id, displayName: provider.displayName }));
+  const groups = groupUsageByProvider(state.report.groups, detected);
   const budget = state.report.budget ? describeBudget(state.report.budget) : null;
   const budgetView = budget ? (
     <div
@@ -70,7 +82,7 @@ export function ModelUsageReportView({ workspaceId }: { workspaceId?: string | n
       </ul>
     </div>
   ) : null;
-  if (totals.calls === 0) {
+  if (totals.calls === 0 && groups.length === 0) {
     return (
       <div className="space-y-2">
         {budgetView}
@@ -101,25 +113,32 @@ export function ModelUsageReportView({ workspaceId }: { workspaceId?: string | n
         <dt className="text-linear-text-tertiary">Cost</dt>
         <dd className="text-right text-linear-text">{describeReportCost(totals)}</dd>
       </dl>
+      {totals.calls === 0 && (
+        <p className="text-[11px] text-linear-text-tertiary">No model calls in the last {REPORT_DAYS} days.</p>
+      )}
       {groups.length > 0 && (
         <table className="w-full text-[11px]">
-          <caption className="sr-only">Usage by model</caption>
+          <caption className="sr-only">Usage by provider</caption>
           <thead>
             <tr className="text-left text-[10px] uppercase tracking-wide text-linear-text-tertiary">
-              <th scope="col" className="font-normal">Model</th>
+              <th scope="col" className="font-normal">Provider</th>
               <th scope="col" className="text-right font-normal">Calls</th>
               <th scope="col" className="text-right font-normal">Cost</th>
             </tr>
           </thead>
           <tbody>
             {groups.slice(0, MAX_GROUPS).map((group) => (
-              <tr key={`${group.surface}:${group.provider}:${group.model}`} className="align-top">
-                <td className="max-w-[10rem] truncate py-0.5 pr-2 text-linear-text-secondary" title={`${group.provider} · ${group.model} · ${group.surface}`}>
-                  {group.model}
-                  <span className="block text-[10px] text-linear-text-tertiary">{group.surface}</span>
+              <tr key={group.provider} className="align-top">
+                <td className="max-w-[10rem] truncate py-0.5 pr-2 text-linear-text-secondary" title={[group.label, ...group.models].join(" · ")}>
+                  {group.label}
+                  {group.models[0] && (
+                    <span className="block truncate text-[10px] text-linear-text-tertiary">
+                      {group.models.length === 1 ? group.models[0] : `${group.models.length} models`}
+                    </span>
+                  )}
                 </td>
                 <td className="py-0.5 text-right text-linear-text">{formatExactCount(group.calls)}</td>
-                <td className="py-0.5 pl-2 text-right text-linear-text">{describeReportCost(group)}</td>
+                <td className="py-0.5 pl-2 text-right text-linear-text">{group.calls === 0 ? "—" : describeReportCost(group.totals)}</td>
               </tr>
             ))}
           </tbody>
@@ -175,7 +194,7 @@ export function ChatUsageButton({ sessionUsage, workspaceId, className }: ChatUs
         </section>
         <section aria-labelledby={reportHeadingId}>
           <h3 id={reportHeadingId} className="mb-1 text-[10px] uppercase tracking-wide text-linear-text-tertiary">
-            Your model usage, last {REPORT_DAYS} days
+            Your usage by provider, last {REPORT_DAYS} days
           </h3>
           {open && <ModelUsageReportView workspaceId={workspaceId} />}
         </section>

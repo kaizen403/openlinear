@@ -1,4 +1,5 @@
 export { ChatComposer } from "./chat-composer";
+export { ChatModelPicker, useProviderModelSelection } from "./chat-model-picker";
 export { ChatMessageList } from "./chat-message-list";
 export { ChatMessage } from "./chat-message";
 export { ToolCallCard } from "./tool-call-card";

@@ -133,6 +133,22 @@ describe('confirmation_required', () => {
     expect(result.current.confirmations[CODE_A]).toEqual({ phase: 'pending' })
   })
 
+  it('Confirm forwards the selected local model', async () => {
+    const model = { instanceId: 'codex', model: 'gpt-6.2-sol', effort: 'high' }
+    sendChatMessage.mockImplementationOnce(previewTurn(CODE_A))
+    const hook = renderHook(() => useChatStream({ model }))
+    await act(async () => {
+      await hook.result.current.send('s1', 'close KT-1 and KT-2', undefined, { model })
+    })
+
+    sendChatMessage.mockImplementationOnce(redeemTurn(CODE_A, { ok: true, code: 'OK', message: 'Issues updated', details: { confirmationId: `conf-${CODE_A}` } }))
+    await act(async () => {
+      hook.result.current.confirm(CODE_A)
+    })
+
+    expect(sendChatMessage.mock.calls.at(-1)[0].model).toEqual(model)
+  })
+
   it('never auto-confirms: a preview alone sends nothing more', async () => {
     await renderWithPreview()
     expect(sendChatMessage).toHaveBeenCalledTimes(1)

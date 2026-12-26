@@ -7,7 +7,7 @@ import { connect, createServer as createNetServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { buildEgressAllowlist } from './egress-allowlist';
+import { buildEgressAllowlist, providerIdsFromModelConfig } from './egress-allowlist';
 import { deniedAddressClass, EgressProxy, matchRule, parseHostRule } from './egress-proxy';
 import { buildGitProcessEnv, buildRunnerProcessEnv, buildSandboxAgentEnv, isSecretLikeEnvName } from './env';
 import { SandboxPolicyError, SandboxUnavailableError } from './errors';
@@ -431,6 +431,17 @@ describe('egress allowlist', () => {
     expect(result.rejected).toEqual(['bad host']);
     expect(buildEgressAllowlist({ authProviders: [], configProviders: null, extraHosts: undefined, includeRegistries: false }).hosts).toEqual([]);
   });
+
+  it('allowlists OpenCode Zen hosts from the selected model even with an empty credential store', () => {
+    expect(providerIdsFromModelConfig({ model: 'opencode/big-pickle', small_model: 'anthropic/claude' })).toEqual(['opencode', 'anthropic']);
+    const result = buildEgressAllowlist({
+      authProviders: ['opencode', ...providerIdsFromModelConfig({ model: 'opencode/big-pickle' })],
+      configProviders: null,
+      extraHosts: undefined,
+      includeRegistries: false,
+    });
+    expect(result.hosts).toEqual(['*.opencode.ai', 'opencode.ai']);
+  });
 });
 
 describe('git hardening helpers', () => {
@@ -576,7 +587,7 @@ describe('per-attempt server manager (fake provider and launcher)', () => {
         clients.push(config);
         return { config };
       },
-      managementConfig: async () => ({ model: 'anthropic/claude', provider: { custom: { options: { baseURL: 'https://llm.example/v1' } } } }),
+      managementConfig: async () => ({ model: 'opencode/big-pickle', provider: { custom: { options: { baseURL: 'https://llm.example/v1' } } } }),
       agentConfig: () => ({ autoupdate: false }),
       env: { PATH: '/usr/bin:/bin', HOME: layout.home, OPENLINEAR_SANDBOX_DIR: join(root, 'state'), JWT_SECRET: 'fake-jwt', DATABASE_URL: 'postgres://fake', ...env },
       platform: 'darwin',
@@ -600,12 +611,12 @@ describe('per-attempt server manager (fake provider and launcher)', () => {
     expect(env).not.toHaveProperty('DATABASE_URL');
     expect(env.OPENCODE_SERVER_PASSWORD).toMatch(/^[A-Za-z0-9_-]{32}$/);
     expect(env.HOME.startsWith(join(root, 'state', 'attempts'))).toBe(true);
-    expect(JSON.parse(env.OPENCODE_CONFIG_CONTENT)).toMatchObject({ autoupdate: false, model: 'anthropic/claude' });
+    expect(JSON.parse(env.OPENCODE_CONFIG_CONTENT)).toMatchObject({ autoupdate: false, model: 'opencode/big-pickle' });
     expect(env.OPENCODE_DISABLE_PROJECT_CONFIG).toBe('1');
     expect(launches[0].args.slice(-3)).toEqual(['serve', '--hostname=127.0.0.1', expect.stringMatching(/^--port=\d+$/)]);
     const policy = wraps[0].policy;
     expect(policy.network.mode).toBe('proxy');
-    expect(policy.network.allowedHosts).toEqual(expect.arrayContaining(['llm.example', 'registry.npmjs.org']));
+    expect(policy.network.allowedHosts).toEqual(expect.arrayContaining(['llm.example', 'registry.npmjs.org', 'opencode.ai', '*.opencode.ai']));
     expect(policy.filesystem.rules.filter((rule) => rule.action === 'write').map((rule) => rule.path)).toEqual([layout.worktree, join(root, 'state', 'attempts', attemptKeyFor(layout.worktree))]);
     expect(clients[0].headers.authorization).toBe(`Basic ${Buffer.from(`opencode:${env.OPENCODE_SERVER_PASSWORD}`).toString('base64')}`);
     expect(manager.metadataFor(layout.worktree)).toMatchObject({ mode: 'enforce', provider: 'macos-seatbelt', egressAllowedHosts: expect.any(Array) });

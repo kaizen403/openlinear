@@ -17,7 +17,7 @@ import {
 import { logAudit } from '../services/audit';
 import { assertProjectAccess, OwnershipError } from '../services/ownership';
 import { assertWorkspaceRole } from '../services/workspaces';
-import { prepareChatTurn, runChatTurn, type ChatChunk } from '../services/chat';
+import { prepareChatTurn, runChatTurn, titleUntitledChatSessions, type ChatChunk } from '../services/chat';
 import { chatBudgetStatus } from '../services/chat-budget';
 import { sessionHistoryExtras, withToolCallStates } from '../services/chat-history';
 import { revokeConfirmation } from '../services/chat-tools/confirmations';
@@ -109,6 +109,13 @@ router.get(
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
     });
     const page = sessions.slice(0, limit);
+    if (typeof req.headers.authorization === 'string' && page.some((session) => session.title === 'New chat')) {
+      void titleUntitledChatSessions({
+        userId: req.userId!,
+        workspaceId,
+        authorization: req.headers.authorization,
+      });
+    }
     res.json({ data: page, nextCursor: sessions.length > limit ? page.at(-1)?.id ?? null : null });
     
   },
@@ -215,7 +222,13 @@ router.post(
 
       // Single writer + budget admission before any byte is streamed: a
       // refused turn is a plain JSON error and stores nothing.
-      prepared = await prepareChatTurn({ sessionId: id, userId: req.userId!, workspaceId: session.workspaceId });
+      const localTurn = Boolean(req.validBody!.providerInstanceId && req.validBody!.model && req.headers.authorization);
+      prepared = await prepareChatTurn({
+        sessionId: id,
+        userId: req.userId!,
+        workspaceId: session.workspaceId,
+        skipCostMetering: localTurn,
+      });
       if (!prepared.ok) {
         const details = prepared.details;
         const retryAfter = prepared.code === 'TURN_IN_PROGRESS' && details && typeof details === 'object'
@@ -225,6 +238,14 @@ router.post(
         throw new HttpError(prepared.status, prepared.code, prepared.message, details);
       }
       const { lease, budget } = prepared;
+      const providerInstanceId = req.validBody!.providerInstanceId;
+      const model = req.validBody!.model;
+      const effort = req.validBody!.effort;
+      const contextWindow = req.validBody!.contextWindow;
+      const fast = req.validBody!.fast;
+      if ((providerInstanceId && !model) || (!providerInstanceId && model)) {
+        throw new HttpError(400, 'INVALID_MODEL', 'Choose both a provider and a model');
+      }
 
       const abortController = new AbortController();
       let finished = false;
@@ -252,6 +273,10 @@ router.post(
         abortSignal: abortController.signal,
         lease,
         budget,
+        ...(typeof req.headers.authorization === 'string' ? { authorization: req.headers.authorization } : {}),
+        ...(providerInstanceId && model && req.headers.authorization
+          ? { localProvider: { instanceId: providerInstanceId, model, effort, contextWindow, fast, authorization: req.headers.authorization } }
+          : {}),
       })) {
         if (res.writableEnded) break;
         if (chunk.type === 'done') wroteDone = true;

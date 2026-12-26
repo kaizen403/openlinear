@@ -4,7 +4,7 @@ import { useState, useEffect, memo } from "react"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
-import { Loader2, GitBranch, GitCommit, Code, GitPullRequest, Check, X, ExternalLink, Play, ArrowRight, Archive, Trash2, Clock, CalendarDays, Ban } from "lucide-react"
+import { Loader2, GitBranch, GitCommit, Code, GitPullRequest, Check, X, ExternalLink, Play, ArrowRight, Archive, Trash2, Clock, CalendarDays, Ban, CheckSquare, ArrowUp, ArrowDown, Minus } from "lucide-react"
 import { cn, openExternal } from "@/lib/utils"
 import { Task, ExecutionProgress, formatDuration, isActiveProgressStatus } from "@/types/task"
 import { STATUS_COLORS } from "@/lib/design-tokens"
@@ -177,7 +177,7 @@ function TaskCardComponent({ task, onExecute, canExecute, onCancel, onDelete, de
         isDragging
           ? "bg-linear-bg-secondary border border-linear-border shadow-2xl"
           : "bg-linear-bg-secondary/50 backdrop-blur-md border border-linear-border shadow-card",
-        "cursor-pointer group rounded-sm",
+        "cursor-pointer group relative rounded-sm",
         selected && !isDragging && "bg-linear-bg-tertiary border-linear-border-hover ring-1 ring-linear-accent/40",
         isBatchTask && "border-linear-border",
         isCompletedBatchTask && ""
@@ -204,7 +204,7 @@ function TaskCardComponent({ task, onExecute, canExecute, onCancel, onDelete, de
               </div>
             </div>
           )}
-          <h4 className="text-sm font-light leading-tight line-clamp-2 flex-1">{task.title}</h4>
+          <h4 className="text-sm font-light leading-tight line-clamp-2 flex-1 group-hover:pr-20 group-focus-within:pr-20">{task.title}</h4>
           {(isBatchTask || isActiveProgress) && (
             task.status === 'done' ? (
               <Check className="w-3.5 h-3.5 flex-shrink-0 mt-0.5 text-linear-accent" />
@@ -306,17 +306,10 @@ function TaskCardComponent({ task, onExecute, canExecute, onCancel, onDelete, de
           </div>
         )}
         
-        <div className="flex items-center justify-between mt-1">
-          <div className="flex items-center gap-2 min-w-0">
-            {(task.assignee || task.creator) && (
-              <Avatar className="h-4 w-4 rounded-full shrink-0" title={(task.assignee || task.creator)!.username}>
-                <AvatarImage src={(task.assignee || task.creator)!.avatarUrl || undefined} alt={(task.assignee || task.creator)!.username} />
-                <AvatarFallback className="text-[8px] h-4 w-4 bg-linear-bg-tertiary text-linear-text-tertiary border border-linear-border">
-                  {(task.assignee || task.creator)!.username.charAt(0).toUpperCase()}
-                </AvatarFallback>
-              </Avatar>
-            )}
-            <span className="text-[11px] text-linear-text-tertiary font-mono opacity-60">
+        <div className="relative flex items-center justify-between mt-1 gap-2">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <CheckSquare className="w-3.5 h-3.5 text-linear-text-tertiary flex-shrink-0" aria-hidden="true" />
+            <span className="text-[11px] text-linear-text-secondary font-medium truncate">
               {task.identifier || (task.number ? `#${task.number}` : task.id.slice(0, 6))}
             </span>
             {task.dueDate && (() => {
@@ -342,35 +335,33 @@ function TaskCardComponent({ task, onExecute, canExecute, onCancel, onDelete, de
               </span>
             )}
           </div>
-          
-          <div className="flex items-center gap-0.5 flex-shrink-0">
-            {task.status === 'todo' && onMoveToInProgress && (
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-6 px-1.5 text-xs text-linear-text-secondary hover:text-linear-text hover:bg-linear-bg-tertiary"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  handleMoveToInProgress()
-                }}
-              >
-                <ArrowRight className="w-3 h-3 mr-1" />
-                Move
-              </Button>
-            )}
-            {task.status === 'in_progress' && canExecute && onExecute && !isActiveProgress && !isBatchTask && (
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-6 w-6 rounded-sm p-0 text-linear-accent bg-linear-accent/10 border border-linear-accent/30 hover:bg-linear-accent/20"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  handleExecute()
-                }}
-                aria-label="Execute task"
-              >
-                <Play className="w-3 h-3 fill-current" />
-              </Button>
+
+          <div className="flex items-center gap-1.5 flex-shrink-0">
+            <span
+              className={cn(
+                "inline-flex items-center justify-center",
+                task.priority === "high" && "text-priority-high",
+                task.priority === "medium" && "text-priority-medium",
+                task.priority === "low" && "text-priority-low"
+              )}
+              title={`${task.priority} priority`}
+            >
+              {task.priority === "high" ? (
+                <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
+              ) : task.priority === "low" ? (
+                <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />
+              ) : (
+                <Minus className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
+              <span className="sr-only">{task.priority} priority</span>
+            </span>
+            {(task.assignee || task.creator) && (
+              <Avatar className="h-5 w-5 rounded-full shrink-0" title={(task.assignee || task.creator)!.username}>
+                <AvatarImage src={(task.assignee || task.creator)!.avatarUrl || undefined} alt={(task.assignee || task.creator)!.username} />
+                <AvatarFallback className="text-[8px] h-5 w-5 bg-linear-bg-tertiary text-linear-text-tertiary border border-linear-border">
+                  {(task.assignee || task.creator)!.username.charAt(0).toUpperCase()}
+                </AvatarFallback>
+              </Avatar>
             )}
             {isActiveProgress && onCancel && !isBatchTask && (
               <Button
@@ -393,7 +384,41 @@ function TaskCardComponent({ task, onExecute, canExecute, onCancel, onDelete, de
                 )}
               </Button>
             )}
-            {onDelete && !isActiveProgress && (
+          </div>
+
+        </div>
+
+        {!isActiveProgress && (
+          <div className="absolute top-2 right-2 hidden group-hover:flex group-focus-within:flex items-center gap-0.5 bg-linear-bg-secondary pl-1">
+            {task.status === 'todo' && onMoveToInProgress && (
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-6 px-1.5 text-xs text-linear-text-secondary hover:text-linear-text hover:bg-linear-bg-tertiary"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  handleMoveToInProgress()
+                }}
+              >
+                <ArrowRight className="w-3 h-3 mr-1" />
+                Move
+              </Button>
+            )}
+            {task.status === 'in_progress' && canExecute && onExecute && !isBatchTask && (
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-6 w-6 rounded-sm p-0 text-linear-accent bg-linear-accent/10 border border-linear-accent/30 hover:bg-linear-accent/20"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  handleExecute()
+                }}
+                aria-label="Execute task"
+              >
+                <Play className="w-3 h-3 fill-current" />
+              </Button>
+            )}
+            {onDelete && (
               <Button
                 size="sm"
                 variant="ghost"
@@ -412,7 +437,7 @@ function TaskCardComponent({ task, onExecute, canExecute, onCancel, onDelete, de
               </Button>
             )}
           </div>
-        </div>
+        )}
       </CardContent>
     </Card>
   )

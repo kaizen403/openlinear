@@ -27,6 +27,7 @@ import { RunnerAuthUnavailableError, RunnerUnavailableError } from '../shared/er
 import { ProcessAgentSession } from '../shared/process-session';
 import { findSessionFile, launchRunnerProcess, runnerRuntimeDir, type RunnerProcess, type RunnerProcessSpec } from '../shared/sandboxed-process';
 import { buildCodexExecArgs, CODEX_SDK_VERSION, resolveCodexBinary, type CodexBinary } from './exec';
+import { resolveCodexSession } from '../../providers/session';
 
 const CAPABILITIES: RunnerCapabilities = {
   streamingDeltas: true,
@@ -428,9 +429,11 @@ export class CodexRunner implements AgentRunner {
     } catch {
       return false;
     }
-    const home = mode === 'trusted-host'
-      ? (this.env.CODEX_HOME ?? join(this.env.HOME ?? homedir(), '.codex'))
-      : runnerRuntimeDir('codex', worktree, this.env);
+    const providerHome = resolveCodexSession(this.env)?.homePath ?? null;
+    const home = providerHome
+      ?? (mode === 'trusted-host'
+        ? (this.env.CODEX_HOME ?? join(this.env.HOME ?? homedir(), '.codex'))
+        : runnerRuntimeDir('codex', worktree, this.env));
     if (!home) return false;
     return findSessionFile(join(home, 'sessions'), (name) => name.endsWith('.jsonl') && name.includes(threadId), 4);
   }
@@ -468,35 +471,49 @@ export class CodexRunner implements AgentRunner {
   }
 
   private spec(args: { worktree: string; model?: string; apiKey?: string; threadId: string | null }): RunnerProcessSpec {
-    const binary = this.resolveBinary();
+    const session = resolveCodexSession(this.env);
+    const binary = session?.binary && !this.options.resolveBinary
+      ? { path: session.binary, pathDirs: [], readRoot: null, version: null, source: 'override' as const }
+      : this.resolveBinary();
     const withPathDirs = (path: string | undefined) => [...binary.pathDirs, ...(path ? path.split(':') : [])].filter(Boolean).join(':');
+    const sessionHome = session?.homePath ?? null;
     return {
       runner: 'codex',
       worktree: args.worktree,
       binary: binary.path,
-      argv: (mode) => buildCodexExecArgs({
-        model: args.model,
-        // Under the provider our sandbox is the boundary: Codex's own Seatbelt /
-        // Landlock cannot nest inside it. Trusted-host keeps Codex's sandbox.
-        sandboxMode: mode === 'enforce' ? 'danger-full-access' : 'workspace-write',
-        workingDirectory: args.worktree,
-        skipGitRepoCheck: true,
-        approvalPolicy: 'never',
-        threadId: args.threadId,
-      }),
+      argv: (mode) => [
+        ...buildCodexExecArgs({
+          model: args.model,
+          // Under the provider our sandbox is the boundary: Codex's own Seatbelt /
+          // Landlock cannot nest inside it. Trusted-host keeps Codex's sandbox.
+          sandboxMode: mode === 'enforce' ? 'danger-full-access' : 'workspace-write',
+          workingDirectory: args.worktree,
+          skipGitRepoCheck: true,
+          approvalPolicy: 'never',
+          threadId: args.threadId,
+        }),
+        ...(session?.launchArgs ?? []),
+      ],
       enforceEnv: (dirs, context) => ({
         PATH: withPathDirs(context.path),
-        CODEX_HOME: dirs.runtime,
+        CODEX_HOME: sessionHome ?? dirs.runtime,
         CODEX_API_KEY: args.apiKey,
+        ...session?.environment,
       }),
       hostEnv: () => {
-        const env = buildRunnerProcessEnv(this.env, { CODEX_API_KEY: args.apiKey });
+        const env = buildRunnerProcessEnv(this.env, {
+          CODEX_API_KEY: args.apiKey,
+          ...(sessionHome ? { CODEX_HOME: sessionHome } : {}),
+          ...session?.environment,
+        });
         env.PATH = withPathDirs(env.PATH);
         return env;
       },
       readRoots: binary.readRoot ? [binary.readRoot] : [],
-      // The user's own Codex login, read-only, only when no key is passed.
-      loginFiles: args.apiKey ? [] : [{ source: codexAuthFile(this.env), linkName: 'auth.json' }],
+      // The user's own Codex login, read-only, only when no key is passed
+      // and the session is not already using the CLI home.
+      loginFiles: args.apiKey || sessionHome ? [] : [{ source: codexAuthFile(this.env), linkName: 'auth.json' }],
+      sessionHomes: session?.writableHomes,
       egressProviders: ['openai'],
     };
   }

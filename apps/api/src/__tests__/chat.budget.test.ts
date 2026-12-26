@@ -373,6 +373,33 @@ describe('Chat budgets (W15)', () => {
       await expect(prisma.auditLog.count({ where: { workspaceId, action: 'chat.member_budget_updated' } })).resolves.toBe(2);
     });
 
+    it('does not count local CLI provider calls toward hosted chat budgets', async () => {
+      usePricing();
+      process.env.CHAT_BUDGET_WORKSPACE_MONTHLY_USD = '1';
+      const { workspaceId } = await newWorkspace();
+      await seedSpend(workspaceId, owner.id, 0.10);
+      await prisma.modelUsage.create({
+        data: {
+          invocationId: `local-${randomUUID()}`,
+          surface: 'chat.turn',
+          provider: 'grok',
+          model: 'grok-4.6',
+          userId: owner.id,
+          workspaceId,
+          status: 'succeeded',
+          usageReported: false,
+          costUsd: null,
+          costBasis: 'unknown',
+        },
+      });
+
+      const res = await http().get(`/api/usage/models?workspaceId=${workspaceId}`).set('Authorization', `Bearer ${owner.auth}`);
+      expect(res.status).toBe(200);
+      expect(res.body.totals.calls).toBe(2);
+      expect(res.body.groups.some((group: { provider: string }) => group.provider === 'grok')).toBe(true);
+      expect(res.body.budget.workspace.usd).toMatchObject({ spent: 0.10, uncountedCalls: 0 });
+    });
+
     it('reports budget status on GET /api/usage/models; workspace amounts only for owners/admins', async () => {
       usePricing();
       process.env.CHAT_BUDGET_WORKSPACE_MONTHLY_USD = '1';

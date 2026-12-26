@@ -44,18 +44,12 @@ You have two options:
 **Without GitHub login (public repos only):**
 Click the repository connector in the sidebar and paste a GitHub URL (e.g. `https://github.com/user/repo`). OpenLinear fetches the repo metadata from the GitHub API and stores it locally.
 
-**With GitHub login (private repos):**
-Click "Sign in with GitHub" in the sidebar. After OAuth, you can browse and import any repo you have access to. Your GitHub token is used for cloning, pushing, and creating PRs.
+**With GitHub CLI (private repos):**
+Run `gh auth login` on the machine that runs the API. Then you can browse and import any repo that account can access. The CLI token is used for cloning, pushing, and creating PRs.
 
 ## Authentication
 
-OpenLinear supports two authentication methods:
-
-**Username/password:** Register with a username (2--50 chars), password, and optional email via the login screen. This creates a local account with no GitHub access (public repos only).
-
-**GitHub OAuth:** Click "Sign in with GitHub" on the login screen. This grants access to your private repos, push permissions, and PR creation.
-
-After first login, a project selector screen appears where you pick or create a project to start working in.
+Opening the app starts a local session and lands on the home page.
 
 ## Create and Execute a Task
 
@@ -75,9 +69,6 @@ After first login, a project selector screen appears where you pick or create a 
 | `OPENCODE_HOST` | OpenCode server host | `127.0.0.1` |
 | `REPOS_DIR` | Local path for cloned repos | `/tmp/openlinear-repos` |
 | `JWT_SECRET` | JWT signing secret | dev default |
-| `GITHUB_CLIENT_ID` | GitHub OAuth app client ID | -- |
-| `GITHUB_CLIENT_SECRET` | GitHub OAuth app client secret | -- |
-| `GITHUB_REDIRECT_URI` | OAuth callback URL | `http://localhost:3001/api/auth/github/callback` |
-| `FRONTEND_URL` | Frontend URL for OAuth redirects | `http://localhost:3000` |
+| `FRONTEND_URL` | Frontend URL | `http://localhost:3000` |
 | `GITHUB_TOKEN` | Token for public repo API calls (higher rate limits) | -- |
 | `CORS_ORIGIN` | Allowed CORS origin | `http://localhost:3000` |

@@ -2,8 +2,13 @@ import { parseHostRule } from './egress-proxy';
 
 /**
  * Default egress allowlist for an attempt: the model providers the user has
- * credentials/config for, plus package registries. Everything else is denied
- * by the per-attempt proxy. Ports default to 443.
+ * credentials/config for, the provider of the selected model, plus package
+ * registries. Everything else is denied by the per-attempt proxy. Ports
+ * default to 443.
+ *
+ * OpenCode Zen models (`opencode/…`) run without an `auth.json` entry, so the
+ * selected model has to contribute its provider even when the credential
+ * store is empty.
  */
 export const PROVIDER_HOSTS: Readonly<Record<string, readonly string[]>> = {
   anthropic: ['api.anthropic.com', 'console.anthropic.com'],
@@ -18,7 +23,7 @@ export const PROVIDER_HOSTS: Readonly<Record<string, readonly string[]>> = {
   'fireworks-ai': ['api.fireworks.ai'],
   fireworks: ['api.fireworks.ai'],
   cerebras: ['api.cerebras.ai'],
-  opencode: ['opencode.ai'],
+  opencode: ['opencode.ai', '*.opencode.ai'],
   zai: ['api.z.ai'],
   moonshotai: ['api.moonshot.ai'],
   'github-copilot': [
@@ -40,6 +45,31 @@ export const REGISTRY_HOSTS: readonly string[] = [
   'proxy.golang.org',
   'sum.golang.org',
 ];
+
+/** `provider/model` → `provider`. Bare ids and empty values are ignored. */
+export function providerIdFromModel(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const slash = value.indexOf('/');
+  if (slash <= 0) return null;
+  const id = value.slice(0, slash).trim();
+  return id || null;
+}
+
+/** Provider ids named by OpenCode `model`, `small_model`, and `enabled_providers`. */
+export function providerIdsFromModelConfig(config: Record<string, unknown> | null | undefined): string[] {
+  if (!config) return [];
+  const ids: string[] = [];
+  for (const field of ['model', 'small_model'] as const) {
+    const id = providerIdFromModel(config[field]);
+    if (id) ids.push(id);
+  }
+  if (Array.isArray(config.enabled_providers)) {
+    for (const id of config.enabled_providers) {
+      if (typeof id === 'string' && id.trim()) ids.push(id.trim());
+    }
+  }
+  return ids;
+}
 
 function hostOfUrl(value: unknown): string | null {
   if (typeof value !== 'string') return null;

@@ -18,6 +18,7 @@ import { CommandPalette } from "@/components/command-palette"
 import { ShortcutsOverlay } from "@/components/shortcuts-overlay"
 import { WebVitalsReporter } from "@/components/web-vitals-reporter"
 import { accentBootScript } from "@/lib/design/accent-migration"
+import { WindowCorners } from "@/components/layout/window-corners"
 
 // Applies (and migrates) the saved accent before first paint; generated from
 // lib/design so the presets, the legacy-choice map and the defaults live in
@@ -78,12 +79,13 @@ export default function RootLayout({
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){${ACCENT_BOOT_SCRIPT}try{var d=document.documentElement;var tauri=!!window.__TAURI_INTERNALS__;var platform=(navigator.platform||navigator.userAgent||"").toLowerCase();var linux=platform.indexOf("linux")!==-1||platform.indexOf("x11")!==-1;d.dataset.openlinearRuntime=tauri?"tauri":"web";d.dataset.openlinearPlatform=linux?"linux":"other";var profile=localStorage.getItem("openlinear-render-profile");d.dataset.openlinearRenderProfile=profile||((tauri&&linux)?"fast":"default")
+            __html: `(function(){${ACCENT_BOOT_SCRIPT}try{var d=document.documentElement;var tauri=!!window.__TAURI_INTERNALS__;var platform=(navigator.platform||navigator.userAgent||"").toLowerCase();var linux=platform.indexOf("linux")!==-1||platform.indexOf("x11")!==-1;var mac=platform.indexOf("mac")!==-1;d.dataset.openlinearRuntime=tauri?"tauri":"web";d.dataset.openlinearPlatform=linux?"linux":mac?"macos":"other";var profile=localStorage.getItem("openlinear-render-profile");d.dataset.openlinearRenderProfile=profile||((tauri&&linux)?"fast":"default")
 }catch(e){}})()`,
           }}
         />
       </head>
       <body className="font-ui antialiased">
+        <WindowCorners />
         <WebVitalsReporter />
         <ThemeProvider attribute="class" defaultTheme="dark" enableSystem>
           <ThemeMeta />

@@ -11,7 +11,7 @@ export function Header() {
       <div className="flex h-14 items-center justify-between rounded-full border border-white/[0.08] bg-[#0a0f1a]/80 px-5 shadow-lg shadow-black/20 backdrop-blur-xl">
         <div className="flex items-center gap-6">
           <Link href="/" className="group flex items-center gap-2.5">
-            <img src="/brand/logomark-dark.svg" alt="OpenLinear" className="h-6 w-6" />
+            <img src="/brand/logo.png" alt="OpenLinear" className="h-6 w-6 object-contain" />
             <span className="font-display text-base font-semibold tracking-tight text-white">
               OpenLinear
               <span className="ml-2 rounded-md border border-white/[0.08] bg-white/[0.04] px-1.5 py-0.5 text-[10px] font-medium tracking-wider text-white/70">

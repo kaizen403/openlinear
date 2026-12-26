@@ -194,10 +194,7 @@ export const ROUTE_REGISTRY: RouteDeclaration[] = [
 
   // Auth
   pub('GET', '/api/auth/providers'),
-  pub('GET', '/api/auth/github'),
-  pub('GET', '/api/auth/github/callback'),
-  pub('POST', '/api/auth/desktop/authorize'),
-  pub('POST', '/api/auth/desktop/token'),
+  pub('POST', '/api/auth/local'),
   pub('POST', '/api/auth/refresh'),
   route('GET', '/api/auth/me', 'session_or_pat', 'self', AR, 'self', 'req.userId', 'account-read', { bindingJustification: IDENTITY_JUSTIFICATION }),
   route('PATCH', '/api/auth/me', 'session_or_pat', 'self', AW, 'self', 'disabled (501)', 'refused'),
@@ -282,6 +279,13 @@ export const ROUTE_REGISTRY: RouteDeclaration[] = [
   route('GET', '/api/settings', 'session_or_pat', 'settings', AR, 'self', 'req.userId', 'refused'),
   route('PATCH', '/api/settings', 'session_or_pat', 'settings', AW, 'self', 'req.userId', 'refused'),
 
+  // Local Jira CLI / Linear issue sync. Session only: these use machine or
+  // caller credentials that a PAT must not reach.
+  route('GET', '/api/integrations/jira', 'session', 'integrations', [], 'self', 'req.userId', 'not-applicable'),
+  route('GET', '/api/integrations/jira/issues', 'session', 'integrations', [], 'self', 'req.userId', 'not-applicable'),
+  route('POST', '/api/integrations/jira/sync', 'session', 'integrations', [], 'project', "assertProjectAccess('full')", 'not-applicable'),
+  route('POST', '/api/integrations/linear/sync', 'session', 'integrations', [], 'project', "assertProjectAccess('full')", 'not-applicable'),
+
   // Teams (belong to projects; membership is administration)
   route('GET', '/api/teams', 'optional', 'team:list', PR, 'scoped-list', 'scopedTeamWhere(principal)', 'enforced'),
   route('POST', '/api/teams', 'session_or_pat', 'team:create', PW, 'project', "assertProjectAccess('full')", 'enforced'),
@@ -296,6 +300,8 @@ export const ROUTE_REGISTRY: RouteDeclaration[] = [
 
   // Projects
   route('GET', '/api/projects', 'optional', 'project:list', PR, 'scoped-list', 'projectAccessWhere / principalProjectScope', 'enforced'),
+  route('GET', '/api/projects/detect', 'session_or_pat', 'project:list', PR, 'workspace', 'assertWorkspaceRole(owner|admin|member|viewer); GitHub CLI token + local git folders on the API host', 'enforced'),
+  route('POST', '/api/projects/detect/adopt', 'session_or_pat', 'project:create', PW, 'workspace', 'assertWorkspaceRole(owner|admin|member); candidate must come from detect; localPath needs an interactive session', 'enforced'),
   route('POST', '/api/projects', 'session_or_pat', 'project:create', PW, 'workspace', 'assertWorkspaceRole(owner|admin|member); teamIds: assertTeamRole(owner|admin) + assertProjectAccess(full) on the team project; localPath needs an interactive session', 'enforced'),
   // Mounted with optionalAuth, but the handler answers 401 without a principal.
   route('GET', '/api/projects/:id', 'session_or_pat', 'project:read', PR, 'project', "optionalAuth + handler 401 + assertProjectAccess('view')", 'enforced', { params: { id: 'project' } }),

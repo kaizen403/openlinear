@@ -174,7 +174,7 @@ export const API_ERROR_COPY: Readonly<Record<string, CopyBuilder>> = {
   }),
   KNOWLEDGE_PROPOSALS_FULL: ({ error }) => ({
     message: error.message || "Too many knowledge proposals are waiting for approval.",
-    hint: "Review the proposals under the project's Knowledge first.",
+    hint: "Approve or retract a waiting proposal, then try again.",
   }),
   APPROVAL_MODE_UNAVAILABLE: () => ({
     message: "The agent server for this checkout is still busy in another approval mode.",
@@ -675,6 +675,24 @@ export const API_ERROR_COPY: Readonly<Record<string, CopyBuilder>> = {
   CHAT_STREAM_FAILED: () => ({
     message: "The assistant hit an error while answering.",
     hint: "Retry; if it keeps failing, start a new chat.",
+    retryable: true,
+  }),
+  LOCAL_PROVIDER_USAGE_LIMIT: () => ({
+    message: "This model hit its usage limit.",
+    hint: "Pick another model and retry.",
+    retryable: true,
+  }),
+  LOCAL_PROVIDER_UNAUTHENTICATED: () => ({
+    message: "This model's CLI is not signed in.",
+    hint: "Sign in to that CLI, or pick another model.",
+  }),
+  LOCAL_PROVIDER_MISSING: () => ({
+    message: "This model's CLI is not installed.",
+    hint: "Install it, or pick another model.",
+  }),
+  LOCAL_PROVIDER_CHAT_FAILED: () => ({
+    message: "The selected model could not finish this reply.",
+    hint: "Pick another model and retry.",
     retryable: true,
   }),
   SESSION_NOT_FOUND: () => ({

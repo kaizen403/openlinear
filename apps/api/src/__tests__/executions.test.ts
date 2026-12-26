@@ -130,6 +130,7 @@ async function claimOk(started: Started, sessionId = `ses_${randomUUID().slice(0
 }
 
 beforeAll(async () => {
+  process.env.OPENLINEAR_GH_TOKEN = 'gho_w03a_owner_token_value_0123456789';
   const owner = await makeUser('owner', true);
   const viewer = await makeUser('viewer');
   const denied = await makeUser('denied');
@@ -195,6 +196,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  delete process.env.OPENLINEAR_GH_TOKEN;
   vi.unstubAllGlobals();
   await prisma.domainEvent.deleteMany({ where: { OR: [{ userIds: { hasSome: ids.users } }, { workspaceIds: { hasSome: ids.workspaces } }] } });
   await prisma.task.deleteMany({ where: { workspaceId: { in: ids.workspaces } } });

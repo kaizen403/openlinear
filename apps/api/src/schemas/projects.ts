@@ -71,6 +71,24 @@ export const listProjectsQuerySchema = z.object({
   workspaceId: z.string().min(1).optional(),
 });
 
+export const detectProjectsQuerySchema = z.object({
+  workspaceId: z.string().min(1).optional(),
+});
+
+export const adoptDetectedProjectBodySchema = z.object({
+  workspaceId: z.string().min(1).optional(),
+  source: z.enum(['local', 'github']),
+  path: localRepoPathSchema.optional(),
+  repoUrl: z.string().trim().min(1).max(2048).optional(),
+}).superRefine((value, ctx) => {
+  if (value.source === 'local' && !value.path) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'path is required for a local project', path: ['path'] });
+  }
+  if (value.source === 'github' && !value.repoUrl) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'repoUrl is required for a GitHub project', path: ['repoUrl'] });
+  }
+});
+
 export const projectAccessBodySchema = z.object({
   userId: z.string().min(1),
   permission: z.enum(['full', 'view', 'deny']).default('full'),
@@ -91,6 +109,8 @@ export const bulkProjectAccessBodySchema = z.object({
 export type CreateProjectBody = z.infer<typeof createProjectBodySchema>;
 export type UpdateProjectBody = z.infer<typeof updateProjectBodySchema>;
 export type ListProjectsQuery = z.infer<typeof listProjectsQuerySchema>;
+export type DetectProjectsQuery = z.infer<typeof detectProjectsQuerySchema>;
+export type AdoptDetectedProjectBody = z.infer<typeof adoptDetectedProjectBodySchema>;
 export type ProjectAccessBody = z.infer<typeof projectAccessBodySchema>;
 export type BulkProjectAccessBody = z.infer<typeof bulkProjectAccessBodySchema>;
 

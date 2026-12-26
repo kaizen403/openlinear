@@ -35,6 +35,7 @@ import { logger } from '../logger';
 import { loadChatBudgetConfig, type ChatBudgetConfig, type UnknownCostPolicy } from '../lib/chat-budget-config';
 import { loadChatLLMConfig, providerReportsCost } from '../lib/chat-llm-config';
 import { lookupPrice } from '../lib/llm-usage';
+import { LOCAL_CHAT_DRIVERS } from './chat-local-provider';
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
@@ -172,7 +173,14 @@ async function measure(db: Db, workspaceId: string, userId: string, periodStart:
       FROM "model_usage"
       WHERE "workspaceId" = ${workspaceId}
         AND "createdAt" >= ${periodStart}
-        AND "surface" LIKE 'chat.%'`,
+        AND "surface" LIKE 'chat.%'
+        AND "provider" <> 'local'
+        AND "provider" <> ALL(${[...LOCAL_CHAT_DRIVERS]}::text[])
+        AND "provider" NOT LIKE 'codex-%'
+        AND "provider" NOT LIKE 'claudeAgent-%'
+        AND "provider" NOT LIKE 'cursor-%'
+        AND "provider" NOT LIKE 'grok-%'
+        AND "provider" NOT LIKE 'opencode-%'`,
     db.$queryRaw<Array<Record<string, unknown>>>`
       SELECT
         SUM(GREATEST("reservedUsd" - "consumedUsd", 0)) AS "wsUsd",
@@ -467,6 +475,8 @@ export async function admitChatTurn(input: {
   userId: string;
   sessionId: string | null;
   turnId: string;
+  /** Local CLI turns have no hosted price; skip USD unknown-cost blocking. */
+  skipCostMetering?: boolean;
 }): Promise<AdmissionResult> {
   const loaded = loadChatBudgetConfig();
   if (!loaded.ok) {
@@ -485,15 +495,19 @@ export async function admitChatTurn(input: {
   if (!hasAnyLimit(effective)) return { ok: true, budget: TurnBudget.unlimited(input.workspaceId, input.userId) };
 
   const period = budgetPeriod();
-  const priceable = chatCostPriceable();
+  const priceable = input.skipCostMetering ? false : chatCostPriceable();
   const warnings: BudgetWarning[] = [];
   if (hasUsdLimit(effective) && !priceable) {
-    if (effective.unknownCostPolicy === 'block') return { ok: false, refusal: costUnknownRefusal(period.end) };
-    warnings.push({
-      code: 'CHAT_BUDGET_COST_UNKNOWN',
-      message: 'This model has no configured price, so the USD chat budget cannot limit this reply. Token caps still apply.',
-      details: { policy: 'allow' },
-    });
+    if (!input.skipCostMetering && effective.unknownCostPolicy === 'block') {
+      return { ok: false, refusal: costUnknownRefusal(period.end) };
+    }
+    if (!input.skipCostMetering) {
+      warnings.push({
+        code: 'CHAT_BUDGET_COST_UNKNOWN',
+        message: 'This model has no configured price, so the USD chat budget cannot limit this reply. Token caps still apply.',
+        details: { policy: 'allow' },
+      });
+    }
   }
 
   const dimensions: BudgetDimension[] = [];

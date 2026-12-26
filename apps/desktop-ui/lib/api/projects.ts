@@ -1,6 +1,50 @@
 import { apiFetch } from './fetch';
 import type { Project, ProjectAccess, ProjectPermission } from './types';
 
+export interface DetectedLocalProject {
+  name: string;
+  path: string;
+  repoUrl: string | null;
+  projectId: string | null;
+}
+
+export interface DetectedGitHubProject {
+  name: string;
+  fullName: string;
+  repoUrl: string;
+  defaultBranch: string;
+  private: boolean;
+  description: string | null;
+  localPath: string | null;
+  projectId: string | null;
+}
+
+export interface DetectedProjectsResult {
+  githubAuthenticated: boolean;
+  githubLogin: string | null;
+  local: DetectedLocalProject[];
+  github: DetectedGitHubProject[];
+}
+
+export async function fetchDetectedProjects(workspaceId?: string): Promise<DetectedProjectsResult> {
+  const params = new URLSearchParams();
+  if (workspaceId) params.set('workspaceId', workspaceId);
+  const qs = params.toString();
+  return apiFetch<DetectedProjectsResult>(`/api/projects/detect${qs ? `?${qs}` : ''}`);
+}
+
+export async function adoptDetectedProject(data: {
+  workspaceId?: string;
+  source: 'local' | 'github';
+  path?: string;
+  repoUrl?: string;
+}): Promise<Project> {
+  return apiFetch<Project>('/api/projects/detect/adopt', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
 export async function fetchProjects(filters?: { teamId?: string; workspaceId?: string; fields?: string[] }): Promise<Project[]> {
   const params = new URLSearchParams();
   if (filters?.teamId) params.set('teamId', filters.teamId);

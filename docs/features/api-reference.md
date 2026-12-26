@@ -20,16 +20,14 @@ Returns server status and connected SSE client count.
 
 ## Authentication
 
-GitHub OAuth is the primary login method for human users; Personal Access Tokens
+Local session login is the primary path for human users; Personal Access Tokens
 (see below) cover MCP/CLI/API clients, and optional TOTP 2FA can be layered on top.
+GitHub repo access uses the GitHub CLI (`gh auth token`).
 After login, all downstream AI provider keys (OpenAI, Anthropic, etc.) are managed
 by OpenCode itself, not by OpenLinear.
 
-### `GET /api/auth/github`
-Redirects to GitHub OAuth authorization page.
-
-### `GET /api/auth/github/callback`
-Handles OAuth callback. Exchanges code for token, creates/updates user, redirects to frontend with JWT.
+### `POST /api/auth/local`
+Starts a local session and returns a JWT.
 
 ### `GET /api/auth/me`
 **Auth: required**. Returns the authenticated user (excludes the GitHub access token).

@@ -37,7 +37,7 @@ export class ApiError extends Error {
 
 /**
  * Thrown when the server returns 401. Triggers the global auth:expired event
- * so the app can redirect to /login and clear user state.
+ * so the app can renew the local session.
  */
 export class AuthExpiredError extends ApiError {
   constructor(message = 'Session expired') {

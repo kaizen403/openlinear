@@ -1,8 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import Link from "next/link";
-import { AlertCircle, Check, ChevronRight, CircleHelp, ClipboardList, Loader2, ShieldAlert, BookOpen } from "lucide-react";
+import { AlertCircle, Check, ChevronRight, CircleHelp, Loader2, ShieldAlert } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { ChatToolEffect } from "@/lib/api/chat";
 import type { ChatTurnControls, StreamingToolCall, ToolCallStatus } from "@/hooks/use-chat-stream";
@@ -63,37 +62,6 @@ function StatusIcon({ status }: { status: ToolCallStatus }) {
   }
 }
 
-/** W17b: where a successful `propose_plan` call can be reviewed, or null. */
-export function planReviewHref(toolCall: Pick<StreamingToolCall, "name" | "status" | "result">): string | null {
-  if (toolCall.name !== "propose_plan" || toolCall.status !== "completed" || !toolCall.result) return null;
-  let data: unknown;
-  try {
-    data = JSON.parse(toolCall.result);
-  } catch {
-    return null;
-  }
-  if (!data || typeof data !== "object") return null;
-  const record = data as Record<string, unknown>;
-  const planId = typeof record.planId === "string" ? record.planId : null;
-  const projectId = typeof record.projectId === "string" ? record.projectId : null;
-  if (!planId || !projectId) return null;
-  return `/projects/plans?id=${encodeURIComponent(projectId)}&plan=${encodeURIComponent(planId)}`;
-}
-
-/** W19b: where a successful `propose_knowledge` call waits for approval, or null. */
-export function knowledgeReviewHref(toolCall: Pick<StreamingToolCall, "name" | "status" | "result">): string | null {
-  if (toolCall.name !== "propose_knowledge" || toolCall.status !== "completed" || !toolCall.result) return null;
-  let data: unknown;
-  try {
-    data = JSON.parse(toolCall.result);
-  } catch {
-    return null;
-  }
-  if (!data || typeof data !== "object") return null;
-  const projectId = (data as Record<string, unknown>).projectId;
-  return typeof projectId === "string" ? `/projects/knowledge?id=${encodeURIComponent(projectId)}` : null;
-}
-
 export function formatToolName(name?: string | null): string {
   const safeName = name?.trim() || "tool";
   return safeName.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
@@ -147,24 +115,6 @@ export function ToolCallCard({ toolCall, controls }: ToolCallCardProps) {
             {toolCall.error?.message}
             {toolCall.error?.hint ? ` ${toolCall.error.hint}` : ""}
           </p>
-        )}
-        {planReviewHref(toolCall) && (
-          <Link
-            href={planReviewHref(toolCall) ?? "#"}
-            className="flex items-center gap-1.5 border-t border-linear-border px-3 py-1.5 text-[11px] text-linear-accent hover:underline"
-          >
-            <ClipboardList className="h-3 w-3" aria-hidden="true" />
-            Review the plan — nothing is created until you approve it
-          </Link>
-        )}
-        {knowledgeReviewHref(toolCall) && (
-          <Link
-            href={knowledgeReviewHref(toolCall) ?? "#"}
-            className="flex items-center gap-1.5 border-t border-linear-border px-3 py-1.5 text-[11px] text-linear-accent hover:underline"
-          >
-            <BookOpen className="h-3 w-3" aria-hidden="true" />
-            Review the proposal — agents get it only after you approve it
-          </Link>
         )}
         {reconciled && (
           <p

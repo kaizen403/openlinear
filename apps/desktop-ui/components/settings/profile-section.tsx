@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { Loader2, User as UserIcon, Github } from "lucide-react"
+import { Loader2, User as UserIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -25,8 +25,7 @@ export function ProfileSection() {
       <div>
         <h2 className="text-lg font-semibold text-linear-text">Profile</h2>
         <p className="text-sm text-linear-text-tertiary mt-1">
-          Your account is managed by GitHub. Update your name, email, or avatar
-          on GitHub and reconnect to sync changes.
+          Your OpenLinear account.
         </p>
       </div>
 
@@ -34,7 +33,7 @@ export function ProfileSection() {
         <CardHeader>
           <CardTitle className="text-linear-text">Account</CardTitle>
           <CardDescription className="text-linear-text-secondary">
-            Synced from GitHub. Read-only here.
+            Account details for this OpenLinear install.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -45,17 +44,8 @@ export function ProfileSection() {
           ) : !user ? (
             <EmptyState
               icon={UserIcon}
-              title="Not signed in"
-              description="GitHub sign-in is disabled until a replacement OAuth app is created."
-              action={
-                <Button
-                  disabled
-                  className="bg-linear-accent text-white gap-2 opacity-60"
-                >
-                  <Github className="w-4 h-4" />
-                  Sign in with GitHub
-                </Button>
-              }
+              title="Account unavailable"
+              description="OpenLinear could not load this account."
             />
           ) : (
             <>
@@ -118,27 +108,6 @@ export function ProfileSection() {
                     </Button>
                   </div>
                 </div>
-                <div>
-                  <Label className="text-xs text-linear-text-tertiary">GitHub ID</Label>
-                  <Input readOnly value={user.githubId ?? "Not linked"} className="mt-1 bg-linear-bg border-linear-border text-linear-text font-mono" />
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between pt-3 border-t border-linear-border">
-                <div>
-                  <p className="text-sm text-linear-text">Reconnect GitHub</p>
-                  <p className="text-xs text-linear-text-tertiary">
-                    GitHub OAuth is disabled until a replacement app exists.
-                  </p>
-                </div>
-                <Button
-                  variant="outline"
-                  disabled
-                  className="border-linear-border text-linear-text gap-2 opacity-60"
-                >
-                  <Github className="w-4 h-4" />
-                  Reconnect
-                </Button>
               </div>
             </>
           )}

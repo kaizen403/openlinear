@@ -43,10 +43,8 @@ export interface RateLimitConfig {
   principalMax: number;
   /** Per client IP per window, for requests without a recognised principal. */
   ipMax: number;
-  /** `/api/auth/*` (except GitHub OAuth), per IP. */
+  /** `/api/auth/*`, per IP. */
   authMax: number;
-  /** `/api/auth/github/*`, per IP. */
-  githubOAuthMax: number;
   /** `/api/repos/url`, per IP. */
   reposUrlMax: number;
 }
@@ -56,7 +54,6 @@ const DEFAULTS = {
   principalMax: 300,
   ipMax: 100,
   authMax: 60,
-  githubOAuthMax: 120,
   reposUrlMax: 10,
 } as const;
 
@@ -73,7 +70,6 @@ function positiveInt(value: string | undefined, fallback: number): number {
  *   RATE_LIMIT_PRINCIPAL_PER_WINDOW    default 300 (per user session / per PAT)
  *   RATE_LIMIT_IP_PER_WINDOW           default 100 (unauthenticated, per IP)
  *   RATE_LIMIT_AUTH_PER_WINDOW         default 60
- *   RATE_LIMIT_GITHUB_OAUTH_PER_WINDOW default 120
  *   RATE_LIMIT_REPOS_URL_PER_WINDOW    default 10
  * Invalid numbers fall back to the default.
  */
@@ -88,7 +84,6 @@ export function readRateLimitConfig(env: NodeJS.ProcessEnv = process.env): RateL
     principalMax: positiveInt(env.RATE_LIMIT_PRINCIPAL_PER_WINDOW, DEFAULTS.principalMax),
     ipMax: positiveInt(env.RATE_LIMIT_IP_PER_WINDOW, DEFAULTS.ipMax),
     authMax: positiveInt(env.RATE_LIMIT_AUTH_PER_WINDOW, DEFAULTS.authMax),
-    githubOAuthMax: positiveInt(env.RATE_LIMIT_GITHUB_OAUTH_PER_WINDOW, DEFAULTS.githubOAuthMax),
     reposUrlMax: positiveInt(env.RATE_LIMIT_REPOS_URL_PER_WINDOW, DEFAULTS.reposUrlMax),
   };
 }
@@ -170,7 +165,7 @@ function principalOf(req: Request): RateLimitPrincipal {
 
 // ─── Limiters ────────────────────────────────────────────────────────────────
 
-type Scope = 'principal' | 'default' | 'auth' | 'github-oauth' | 'repos-url';
+type Scope = 'principal' | 'default' | 'auth' | 'repos-url';
 
 function limitedResponse(scope: Scope) {
   return (req: Request, res: Response): void => {
@@ -184,7 +179,7 @@ function limitedResponse(scope: Scope) {
   };
 }
 
-/** An IP-keyed limiter (unauthenticated routes: auth, OAuth, repo URL checks). */
+/** An IP-keyed limiter (unauthenticated routes: auth, repo URL checks). */
 export function ipRateLimiter(config: RateLimitConfig, max: number, scope: Exclude<Scope, 'principal'>): RateLimitRequestHandler {
   return rateLimit({
     windowMs: config.windowMs,

@@ -7,18 +7,12 @@ vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async () => () => {}) })
 const auth = await import('./auth.ts')
 const client = await import('./client.ts')
 const tokenStore = await import('./token-store.ts')
-const desktopAuth = await import('./desktop-auth.ts')
-const { open } = await import('@tauri-apps/plugin-shell')
 
 const {
-  completeDesktopLogin,
   completeTwoFactorLogin,
-  DesktopLoginError,
   fetchAuthProviders,
   fetchCurrentUser,
-  getLoginUrl,
   logout,
-  startDesktopLogin,
   startLogin,
   updateEmail,
   verifyCallbackToken,
@@ -28,9 +22,6 @@ const CLOUD = 'https://cloud.example.test'
 const ENV_KEYS = ['NEXT_PUBLIC_API_URL', 'NEXT_PUBLIC_CLOUD_API_URL', 'NEXT_PUBLIC_SIDECAR_URL']
 const savedEnv = {}
 const USER = { id: 'u1', username: 'octo' }
-const CODE = 'c'.repeat(43)
-const STATE = 's'.repeat(32)
-const VERIFIER = 'v'.repeat(43)
 
 function json(status, body) {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
@@ -65,10 +56,8 @@ beforeEach(() => {
   setDesktop(false)
   invoke.mockReset()
   invoke.mockResolvedValue(null)
-  open.mockClear()
   client.resetSidecarUrlCacheForTests()
   tokenStore.resetTokenStoreForTests()
-  desktopAuth.resetPendingLoginsForTests()
   localStorage.clear()
   vi.stubGlobal('fetch', vi.fn())
 })
@@ -143,142 +132,44 @@ describe('verifyCallbackToken (web /auth/session)', () => {
   })
 })
 
-describe('provider discovery and web sign-in', () => {
-  it('builds the web login URL on the cloud API', () => {
-    expect(getLoginUrl()).toBe(`${CLOUD}/api/auth/github`)
-  })
-
-  it('reports GitHub availability from the API, anonymously', async () => {
+describe('provider discovery and local sign-in', () => {
+  it('reports local sign-in availability from the API, anonymously', async () => {
     localStorage.setItem('token', 'tok')
-    globalThis.fetch.mockResolvedValueOnce(json(200, { github: { enabled: true } }))
-    await expect(fetchAuthProviders()).resolves.toEqual({ github: { enabled: true } })
+    globalThis.fetch.mockResolvedValueOnce(json(200, { local: { enabled: true } }))
+    await expect(fetchAuthProviders()).resolves.toEqual({ local: { enabled: true } })
     expect(authorizationOf(globalThis.fetch.mock.calls[0])).toBeNull()
   })
 
   it('treats an unreachable API as sign-in unavailable', async () => {
     globalThis.fetch.mockRejectedValueOnce(new Error('offline'))
-    await expect(fetchAuthProviders()).resolves.toEqual({ github: { enabled: false } })
+    await expect(fetchAuthProviders()).resolves.toEqual({ local: { enabled: false } })
   })
 
-  it('does not navigate when GitHub sign-in is disabled', async () => {
-    globalThis.fetch.mockResolvedValueOnce(json(200, { github: { enabled: false } }))
-    await expect(startLogin()).resolves.toBe(false)
-  })
-})
-
-describe('desktop sign-in', () => {
-  beforeEach(() => setDesktop(true))
-
-  it('binds the sign-in to a PKCE challenge and opens GitHub in the system browser', async () => {
-    localStorage.setItem('token', 'old-session')
-    tokenStore.setToken('old-session')
-    globalThis.fetch.mockResolvedValueOnce(json(200, { authorizeUrl: 'https://github.com/login/oauth/authorize?state=signed' }))
-
-    await expect(startDesktopLogin()).resolves.toBe(true)
-
-    const call = globalThis.fetch.mock.calls[0]
-    expect(String(call[0])).toBe(`${CLOUD}/api/auth/desktop/authorize`)
-    expect(authorizationOf(call)).toBeNull()
-    const sent = bodyOf(call)
-    expect(sent.codeChallengeMethod).toBe('S256')
-    expect(sent.codeChallenge).toMatch(/^[A-Za-z0-9_-]{43}$/)
-    const pending = desktopAuth.findPendingLogin(sent.state)
-    expect(pending).not.toBeNull()
-    await expect(desktopAuth.computeCodeChallenge(pending.verifier)).resolves.toBe(sent.codeChallenge)
-    expect(JSON.stringify(sent)).not.toContain(pending.verifier)
-    expect(open).toHaveBeenCalledWith('https://github.com/login/oauth/authorize?state=signed')
+  it('does not start a session when local sign-in is disabled', async () => {
+    globalThis.fetch.mockResolvedValueOnce(json(200, { local: { enabled: false } }))
+    await expect(startLogin()).resolves.toEqual({ status: 'unavailable' })
   })
 
-  it('startLogin uses the desktop flow in Tauri', async () => {
-    globalThis.fetch.mockResolvedValueOnce(json(200, { authorizeUrl: 'https://github.com/login/oauth/authorize?state=signed' }))
-    await expect(startLogin()).resolves.toBe(true)
-    expect(urls()).toEqual([`${CLOUD}/api/auth/desktop/authorize`])
-  })
-
-  it('returns false when the server has GitHub sign-in disabled', async () => {
-    globalThis.fetch.mockResolvedValueOnce(json(503, { code: 'GITHUB_OAUTH_DISABLED' }))
-    await expect(startDesktopLogin()).resolves.toBe(false)
-    expect(open).not.toHaveBeenCalled()
-  })
-
-  it('refuses to open anything but GitHub', async () => {
-    globalThis.fetch.mockResolvedValueOnce(json(200, { authorizeUrl: 'https://evil.example/login' }))
-    await expect(startDesktopLogin()).rejects.toBeInstanceOf(DesktopLoginError)
-    expect(open).not.toHaveBeenCalled()
-  })
-
-  function remember(state = STATE) {
-    desktopAuth.rememberPendingLogin({ state, verifier: VERIFIER, createdAt: Date.now() })
-  }
-
-  it('redeems the code with the stored verifier and keeps the tokens', async () => {
-    remember()
+  it('mints a local session and loads the user', async () => {
     globalThis.fetch
+      .mockResolvedValueOnce(json(200, { local: { enabled: true } }))
       .mockResolvedValueOnce(json(200, { token: 'access-1', refreshToken: 'refresh-1', tokenType: 'Bearer' }))
       .mockResolvedValueOnce(json(200, USER))
-
-    await expect(completeDesktopLogin({ kind: 'code', code: CODE, state: STATE })).resolves.toEqual({ status: 'signed_in', user: USER })
-
-    const redeem = globalThis.fetch.mock.calls[0]
-    expect(String(redeem[0])).toBe(`${CLOUD}/api/auth/desktop/token`)
-    expect(bodyOf(redeem)).toEqual({ code: CODE, codeVerifier: VERIFIER })
-    expect(authorizationOf(redeem)).toBeNull()
-    expect(authorizationOf(globalThis.fetch.mock.calls[1])).toBe('Bearer access-1')
-    expect(tokenStore.getToken()).toBe('access-1')
-    expect(tokenStore.getRefreshToken()).toBe('refresh-1')
-    expect(localStorage.getItem('refreshToken')).toBeNull()
-    // The attempt is spent: the same link is not redeemed again.
-    await expect(completeDesktopLogin({ kind: 'code', code: CODE, state: STATE })).rejects.toMatchObject({ reason: 'unsolicited' })
-  })
-
-  it('ignores a callback it did not start, without any request', async () => {
-    await expect(completeDesktopLogin({ kind: 'code', code: CODE, state: STATE })).rejects.toMatchObject({ reason: 'unsolicited' })
-    expect(globalThis.fetch).not.toHaveBeenCalled()
-    expect(tokenStore.getToken()).toBeNull()
-  })
-
-  it('redeems a code delivered twice only once', async () => {
-    remember()
-    globalThis.fetch
-      .mockResolvedValueOnce(json(200, { token: 'access-1', refreshToken: 'refresh-1' }))
-      .mockResolvedValueOnce(json(200, USER))
-    const [a, b] = await Promise.all([
-      completeDesktopLogin({ kind: 'code', code: CODE, state: STATE }),
-      completeDesktopLogin({ kind: 'code', code: CODE, state: STATE }),
+    await expect(startLogin()).resolves.toEqual({ status: 'signed_in', user: USER })
+    expect(urls()).toEqual([
+      `${CLOUD}/api/auth/providers`,
+      `${CLOUD}/api/auth/local`,
+      `${CLOUD}/api/auth/me`,
     ])
-    expect(a).toEqual(b)
-    expect(urls().filter((url) => url.endsWith('/api/auth/desktop/token'))).toHaveLength(1)
-  })
-
-  it('surfaces a rejected code and stores nothing', async () => {
-    remember()
-    globalThis.fetch.mockResolvedValueOnce(json(400, { code: 'DESKTOP_AUTH_CODE_INVALID' }))
-    await expect(completeDesktopLogin({ kind: 'code', code: CODE, state: STATE })).rejects.toMatchObject({ reason: 'rejected' })
-    expect(tokenStore.getToken()).toBeNull()
-    expect(desktopAuth.findPendingLogin(STATE)).toBeNull()
-  })
-
-  it('keeps the verifier after a network failure so the link can be retried', async () => {
-    remember()
-    globalThis.fetch
-      .mockRejectedValueOnce(new Error('offline'))
-      .mockResolvedValueOnce(json(200, { token: 'access-1', refreshToken: 'refresh-1' }))
-      .mockResolvedValueOnce(json(200, USER))
-    await expect(completeDesktopLogin({ kind: 'code', code: CODE, state: STATE })).rejects.toMatchObject({ reason: 'network' })
-    await expect(completeDesktopLogin({ kind: 'code', code: CODE, state: STATE })).resolves.toMatchObject({ status: 'signed_in' })
-  })
-
-  it('reports provider errors only for its own sign-in', async () => {
-    remember()
-    await expect(completeDesktopLogin({ kind: 'error', error: 'access_denied', state: STATE })).rejects.toMatchObject({ reason: 'provider_error' })
-    await expect(completeDesktopLogin({ kind: 'error', error: 'access_denied', state: 'x'.repeat(32) })).rejects.toMatchObject({ reason: 'unsolicited' })
-    expect(globalThis.fetch).not.toHaveBeenCalled()
+    expect(tokenStore.getToken()).toBe('access-1')
+    expect(tokenStore.getRefreshToken()).toBeNull()
   })
 
   it('hands back the two-factor challenge without storing a session', async () => {
-    remember()
-    globalThis.fetch.mockResolvedValueOnce(json(200, { twoFactorRequired: true, tempToken: 'temp-1' }))
-    await expect(completeDesktopLogin({ kind: 'code', code: CODE, state: STATE })).resolves.toEqual({
+    globalThis.fetch
+      .mockResolvedValueOnce(json(200, { local: { enabled: true } }))
+      .mockResolvedValueOnce(json(200, { twoFactorRequired: true, tempToken: 'temp-1' }))
+    await expect(startLogin()).resolves.toEqual({
       status: 'two_factor_required',
       tempToken: 'temp-1',
     })
@@ -296,7 +187,7 @@ describe('desktop sign-in', () => {
     expect(authorizationOf(validate)).toBeNull()
     expect(bodyOf(validate)).toEqual({ tempToken: 'temp-1', code: '123456' })
     expect(tokenStore.getToken()).toBe('access-2')
-    expect(tokenStore.getRefreshToken()).toBe('refresh-2')
+    expect(tokenStore.getRefreshToken()).toBeNull()
   })
 })
 

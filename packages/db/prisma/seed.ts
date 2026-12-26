@@ -29,7 +29,7 @@ function defaultWorkspaceIdForUser(userId: string): string {
 
 const SEED_TASKS = [
   {
-    id: "seed-task-001",
+    id: "a3333333-3333-4333-8333-333333333301",
     title: "Fix wrong package name in package.json",
     description:
       'The `name` field in `package.json` is set to `"mcp-ctf"` but the repo is `postgres-mpc-server`. Update it to match the actual project name.',
@@ -37,7 +37,7 @@ const SEED_TASKS = [
     status: "todo" as const,
   },
   {
-    id: "seed-task-002",
+    id: "a3333333-3333-4333-8333-333333333302",
     title: "Remove unused @faker-js/faker dependency",
     description:
       "`@faker-js/faker` is listed in `package.json` dependencies but is never imported anywhere in the codebase. The seed file uses hand-rolled helpers instead. Remove it to keep dependencies clean.",
@@ -45,7 +45,7 @@ const SEED_TASKS = [
     status: "todo" as const,
   },
   {
-    id: "seed-task-003",
+    id: "a3333333-3333-4333-8333-333333333303",
     title: "Add a .env.example file",
     description:
       "`.env` is gitignored but there's no `.env.example` so new users have to read through the source to figure out which env vars are needed. Add a `.env.example` with `DATABASE_URL` and `GROQ_API_KEY` placeholders.",
@@ -53,7 +53,7 @@ const SEED_TASKS = [
     status: "todo" as const,
   },
   {
-    id: "seed-task-004",
+    id: "a3333333-3333-4333-8333-333333333304",
     title: "Add a GET /health endpoint",
     description:
       'The server only handles `POST /query` — every other request returns a 404. Add a `GET /health` endpoint that returns `{ "status": "ok" }` so monitoring tools and load balancers can check if the server is up.',
@@ -61,7 +61,7 @@ const SEED_TASKS = [
     status: "todo" as const,
   },
   {
-    id: "seed-task-005",
+    id: "a3333333-3333-4333-8333-333333333305",
     title: "Add CORS headers to the HTTP server",
     description:
       "No CORS headers are set on any response, so browser-based clients get blocked. Add `Access-Control-Allow-Origin`, `Access-Control-Allow-Methods`, and `Access-Control-Allow-Headers` headers, and handle `OPTIONS` preflight requests.",
@@ -69,7 +69,7 @@ const SEED_TASKS = [
     status: "todo" as const,
   },
   {
-    id: "seed-task-006",
+    id: "a3333333-3333-4333-8333-333333333306",
     title: "Write a proper README",
     description:
       'The current README just says "just do npm start". Replace it with a real README covering what the project does, how to set up env vars, how to run the seed, and how to start the server.',
@@ -136,13 +136,13 @@ async function main() {
   );
 
   const project = await prisma.project.upsert({
-    where: { id: "seed-project-openlinear" },
+    where: { id: "a1111111-1111-4111-8111-111111111111" },
     update: {
       workspaceId: workspace.id,
       key: "OL",
     },
     create: {
-      id: "seed-project-openlinear",
+      id: "a1111111-1111-4111-8111-111111111111",
       workspaceId: workspace.id,
       key: "OL",
       name: "OpenLinear",
@@ -160,10 +160,10 @@ async function main() {
   console.log(`[seed] Upserted ProjectAccess demo -> OpenLinear`);
 
   const team = await prisma.team.upsert({
-    where: { id: "seed-team-default" },
+    where: { id: "a2222222-2222-4222-8222-222222222222" },
     update: { projectId: project.id },
     create: {
-      id: "seed-team-default",
+      id: "a2222222-2222-4222-8222-222222222222",
       name: "Default",
       key: "DEF",
       projectId: project.id,

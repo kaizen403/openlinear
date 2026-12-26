@@ -1,9 +1,7 @@
 "use client";
 
-import { Suspense, useEffect } from "react"
-import { useRouter } from "next/navigation"
+import { Suspense } from "react"
 import { useAuth } from "@/hooks/use-auth"
-import { useProject } from "@/hooks/use-project"
 import { ChatPanel } from "@/components/chat/chat-panel"
 import { Skeleton } from "@/components/ui/skeleton"
 
@@ -18,30 +16,9 @@ function HomePageSkeleton() {
 }
 
 function HomeContent() {
-  const { isAuthenticated, isLoading } = useAuth()
-  const { projects, isLoading: isProjectsLoading } = useProject()
-  const router = useRouter()
+  const { isLoading } = useAuth()
 
-  useEffect(() => {
-    if (!isLoading && !isAuthenticated) {
-      router.push('/login/')
-    }
-  }, [isLoading, isAuthenticated, router])
-
-  const projectWithoutTeam = projects.find((project) => {
-    const projectTeams = project.teams ?? []
-    return projectTeams.length === 0
-  }) ?? null
-  const shouldOpenProjects = projects.length === 0 || Boolean(projectWithoutTeam)
-
-  useEffect(() => {
-    if (isLoading || !isAuthenticated || isProjectsLoading) return
-    if (shouldOpenProjects) {
-      router.replace('/projects')
-    }
-  }, [isLoading, isAuthenticated, isProjectsLoading, shouldOpenProjects, router])
-
-  if (isLoading || !isAuthenticated || isProjectsLoading || shouldOpenProjects) {
+  if (isLoading) {
     return <HomePageSkeleton />
   }
 

@@ -34,7 +34,10 @@ export function ChatSessionStrip({ sessions, activeSessionId, onSelect, classNam
 
   return (
     <div className={cn("relative", className)}>
-      <div className="flex items-center gap-1.5 overflow-x-auto py-2 scrollbar-none">
+      <div
+        className="flex items-center gap-1.5 overflow-x-auto py-2 [&::-webkit-scrollbar]:hidden"
+        style={{ scrollbarWidth: "none" }}
+      >
         {visible.map((session) => (
           <button
             key={session.id}

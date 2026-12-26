@@ -24,7 +24,6 @@ import { TaskReviewPanel, reviewConsumesEscape } from "@/components/review"
 import { TaskDependenciesSection } from "@/components/board/task-dependencies"
 import { RedirectControl } from "@/components/execution/redirect-control"
 import { ApprovalRequests } from "@/components/execution/approval-requests"
-import { TaskPlanLink } from "@/components/plans/task-plan-link"
 import { RelatedFilesSection } from "@/components/related-files"
 import { CONTINUE_INTERRUPTED_MESSAGE, sendTaskFollowUp } from "@/lib/api/review"
 import { toastApiError } from "@/lib/api/errors"
@@ -630,8 +629,6 @@ export function TaskDetailView({ task, progress, open, onClose, onDelete, deleti
                       </div>
                       <span className="text-sm text-linear-text">{projectName}</span>
                     </div>
-
-                    <TaskPlanLink taskId={task.id} projectId={task.projectId ?? project?.id ?? null} />
 
                     <div className="py-2">
                       <span className="text-sm text-linear-text-secondary block mb-1">Created</span>

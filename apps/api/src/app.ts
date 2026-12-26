@@ -13,6 +13,7 @@ import { randomUUID } from 'node:crypto';
 import labelRoutes from './routes/labels';
 import tasksRouter from './routes/tasks';
 import settingsRouter from './routes/settings';
+import integrationsRouter from './routes/integrations';
 import patsRouter from './routes/pats';
 import authRouter from './routes/auth';
 import reposRouter from './routes/repos';
@@ -99,13 +100,6 @@ function buildCorsOrigin(): cors.CorsOptions['origin'] {
   };
 }
 
-function isMountedGithubOAuthPath(path: string): boolean {
-  return path === '/github' || path.startsWith('/github/');
-}
-
-function isGithubOAuthPath(path: string): boolean {
-  return path === '/api/auth/github' || path.startsWith('/api/auth/github/');
-}
 
 export function createApp(): Application {
   const app: Application = express();
@@ -160,14 +154,13 @@ export function createApp(): Application {
   const rateLimitConfig = readRateLimitConfig();
   const defaultLimiter = principalRateLimiter(rateLimitConfig);
   const authLimiter = ipRateLimiter(rateLimitConfig, rateLimitConfig.authMax, 'auth');
-  const githubOAuthLimiter = ipRateLimiter(rateLimitConfig, rateLimitConfig.githubOAuthMax, 'github-oauth');
   const reposUrlLimiter = ipRateLimiter(rateLimitConfig, rateLimitConfig.reposUrlMax, 'repos-url');
 
   app.use((req, res, next) => {
     if (req.path === '/api/events' || req.path.startsWith('/api/events')) {
       return next();
     }
-    if (PROBE_PATHS.has(req.path) || isGithubOAuthPath(req.path)) {
+    if (PROBE_PATHS.has(req.path)) {
       return next();
     }
     // W03a attempt callbacks are capability-authenticated and limited per
@@ -177,13 +170,7 @@ export function createApp(): Application {
     }
     return defaultLimiter(req, res, next);
   });
-  app.use('/api/auth/github', githubOAuthLimiter);
-  app.use('/api/auth', (req, res, next) => {
-    if (isMountedGithubOAuthPath(req.path)) {
-      return next();
-    }
-    return authLimiter(req, res, next);
-  });
+  app.use('/api/auth', authLimiter);
   app.use('/api/repos/url', reposUrlLimiter);
 
   // W03a execution control. Mounted before the app-wide JSON parser: its
@@ -201,6 +188,7 @@ export function createApp(): Application {
   app.use('/api/labels', labelRoutes);
   app.use('/api/tasks', tasksRouter);
   app.use('/api/settings', settingsRouter);
+  app.use('/api/integrations', requireInteractiveSession, integrationsRouter);
   app.use('/api/pats', requireInteractiveSession, patsRouter);
   app.use('/api/teams', teamsRouter);
   app.use('/api/projects', projectsRouter);

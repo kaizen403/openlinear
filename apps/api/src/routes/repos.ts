@@ -24,8 +24,8 @@ import {
   GitHubRepoFilter,
   GitHubRepoSort,
   addRepositoryByUrl,
-  decryptUserAccessToken,
 } from '../services/github';
+import { getGhAuthToken } from '../services/github-cli';
 
 const router: Router = Router();
 
@@ -101,25 +101,19 @@ router.get('/github', requireAuth, async (req: AuthRequest, res: Response, next:
 
   const user = await prisma.user.findUnique({
     where: { id: req.userId! },
-    select: { accessToken: true, username: true },
+    select: { username: true },
   });
 
-  if (!user?.accessToken) {
-    return next(
-      new HttpError(403, 'GITHUB_NOT_LINKED', 'GitHub account not linked. Please sign in with GitHub first.'),
-    );
-  }
-
-  const accessToken = decryptUserAccessToken(user.accessToken);
+  const accessToken = await getGhAuthToken();
   if (!accessToken) {
     return next(
-      new HttpError(500, 'GITHUB_TOKEN_DECRYPT_FAILED', 'Stored GitHub token could not be decrypted'),
+      new HttpError(403, 'GITHUB_NOT_LINKED', 'GitHub CLI is not authenticated. Run `gh auth login` and try again.'),
     );
   }
 
   const queryOptions = {
     userId: req.userId!,
-    username: user.username,
+    username: user?.username ?? '',
     page: readBoundedInt(req.query.page, 1, 1, 1000),
     perPage: readBoundedInt(req.query.per_page, 30, 1, 100),
     sort: readRepoSort(req.query.sort),
@@ -133,7 +127,7 @@ router.get('/github', requireAuth, async (req: AuthRequest, res: Response, next:
     : await getGitHubRepos(accessToken, queryOptions);
   const elapsed = Date.now() - t0;
   console.log(
-    `[repos/github] user=${user.username} page=${queryOptions.page} perPage=${queryOptions.perPage} filter=${queryOptions.filter} sort=${queryOptions.sort} q=${queryOptions.q ?? ''} returned=${repos.repos.length} hasMore=${repos.hasMore} total=${repos.totalCount} in ${elapsed}ms`,
+    `[repos/github] user=${user?.username ?? req.userId} page=${queryOptions.page} perPage=${queryOptions.perPage} filter=${queryOptions.filter} sort=${queryOptions.sort} q=${queryOptions.q ?? ''} returned=${repos.repos.length} hasMore=${repos.hasMore} total=${repos.totalCount} in ${elapsed}ms`,
   );
   res.json(repos);
   
@@ -141,21 +135,10 @@ router.get('/github', requireAuth, async (req: AuthRequest, res: Response, next:
 
 router.get('/github/:owner/:repo/branches', requireAuth, async (req: AuthRequest, res: Response, next: NextFunction) => {
 
-  const user = await prisma.user.findUnique({
-    where: { id: req.userId! },
-    select: { accessToken: true },
-  });
-
-  if (!user?.accessToken) {
-    return next(
-      new HttpError(403, 'GITHUB_NOT_LINKED', 'GitHub account not linked. Please sign in with GitHub first.'),
-    );
-  }
-
-  const accessToken = decryptUserAccessToken(user.accessToken);
+  const accessToken = await getGhAuthToken();
   if (!accessToken) {
     return next(
-      new HttpError(500, 'GITHUB_TOKEN_DECRYPT_FAILED', 'Stored GitHub token could not be decrypted'),
+      new HttpError(403, 'GITHUB_NOT_LINKED', 'GitHub CLI is not authenticated. Run `gh auth login` and try again.'),
     );
   }
 

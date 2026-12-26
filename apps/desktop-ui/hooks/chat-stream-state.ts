@@ -344,11 +344,15 @@ export function describeChatError(error: unknown): DescribedApiError {
   const chat = describeChatCode(error);
   if (chat) return chat;
   const described = describeApiError(error, GENERIC_TURN_FAILURE);
-  const message = described.message.trim();
+  const message = described.message
+    .replace(/\u001B\[[0-9;?]*[ -/]*[@-~]/g, '')
+    .replace(/\*?\[(?:\d{1,3};?)*\d{1,3}m/g, '')
+    .replace(/\u001B/g, '')
+    .trim();
   if (!message || message === 'Stream error') {
     return { ...described, message: GENERIC_TURN_FAILURE };
   }
-  return described;
+  return { ...described, message };
 }
 
 /** Copy for a `budget_warning` chunk (the turn still runs). */

@@ -5,7 +5,7 @@ import { GitBranch, Lock, Loader2, FolderOpen } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
-import { fetchGitHubRepos, startLogin, GITHUB_OAUTH_UNAVAILABLE_MESSAGE, type GitHubRepo } from "@/lib/api"
+import { fetchGitHubRepos, type GitHubRepo } from "@/lib/api"
 import { toast } from "sonner"
 import { mapErrorToForm, type ProjectFormData } from "@/hooks/use-projects"
 
@@ -24,13 +24,6 @@ export function RepoPickerField({ formData, setFormData, isDesktopApp, namePrefi
   const [repoSearch, setRepoSearch] = useState('')
   const [githubError, setGithubError] = useState<string | null>(null)
   const [isPickingLocalPath, setIsPickingLocalPath] = useState(false)
-
-  const handleGitHubLogin = useCallback(async () => {
-    const started = await startLogin()
-    if (!started) {
-      toast.error(GITHUB_OAUTH_UNAVAILABLE_MESSAGE)
-    }
-  }, [])
 
   const loadGitHubRepos = useCallback(async () => {
     setReposLoading(true)
@@ -164,14 +157,7 @@ export function RepoPickerField({ formData, setFormData, isDesktopApp, namePrefi
                 </div>
               ) : githubError ? (
                 <div className="text-sm text-linear-text-secondary py-4">
-                  Connect your GitHub account to browse repos.{" "}
-                  <button
-                    type="button"
-                    onClick={() => void handleGitHubLogin()}
-                    className="text-linear-accent hover:underline"
-                  >
-                    Connect GitHub
-                  </button>
+                  Could not load repositories.
                 </div>
               ) : (
                 <>

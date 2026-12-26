@@ -31,6 +31,13 @@ export const sendChatMessageBodySchema = z.object({
    * exactly like a code typed in `content`.
    */
   confirmationTokens: z.array(z.string().trim().regex(/^CONFIRM-[0-9A-HJKMNP-TV-Z]{8}$/i)).max(5).optional(),
+  /** Local CLI provider instance chosen in the composer. */
+  providerInstanceId: z.string().trim().regex(/^[A-Za-z0-9._-]{1,64}$/).optional(),
+  /** Model slug for `providerInstanceId`. */
+  model: z.string().trim().min(1).max(200).optional(),
+  effort: z.string().trim().regex(/^[A-Za-z0-9._-]{1,32}$/).optional(),
+  contextWindow: z.number().int().positive().max(2_000_000).optional(),
+  fast: z.boolean().optional(),
 });
 
 export const prioritySchema = z.enum(['low', 'medium', 'high']);

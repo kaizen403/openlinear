@@ -1,25 +1,6 @@
 import { createHash } from 'node:crypto';
-import { prisma, decryptToken, encryptToken } from '@openlinear/db';
+import { prisma } from '@openlinear/db';
 import { currentUserSelect } from '../lib/selects';
-
-export function decryptUserAccessToken(stored: string | null | undefined): string | null {
-  if (!stored) return null;
-  try {
-    return decryptToken(stored);
-  } catch (err) {
-    console.error('[github] Failed to decrypt access token:', err);
-    return null;
-  }
-}
-
-// Read env vars lazily to avoid ESM import hoisting issues with dotenv
-function getGitHubConfig() {
-  return {
-    clientId: process.env.GITHUB_CLIENT_ID || '',
-    clientSecret: process.env.GITHUB_CLIENT_SECRET || '',
-    redirectUri: process.env.GITHUB_REDIRECT_URI || 'http://localhost:3001/api/auth/github/callback',
-  };
-}
 
 export interface GitHubUser {
   id: number | string;
@@ -103,7 +84,7 @@ async function getGitHubErrorMessage(response: Response, fallback: string): Prom
   } catch {}
 
   if (response.status === 401) {
-    return 'GitHub token expired or was revoked. Reconnect GitHub and try again.';
+    return 'GitHub CLI token expired or was revoked. Run `gh auth login` and try again.';
   }
 
   if (response.status === 403) {
@@ -398,52 +379,6 @@ export async function addRepositoryFromCloneUrl(
   });
 }
 
-export function getConfiguredGitHubRedirectUri(): string {
-  return getGitHubConfig().redirectUri;
-}
-
-export function getAuthorizationUrl(state: string, redirectUriOverride?: string): string {
-  const { clientId, redirectUri } = getGitHubConfig();
-  const params = new URLSearchParams({
-    client_id: clientId,
-    redirect_uri: redirectUriOverride ?? redirectUri,
-    scope: 'read:user user:email repo',
-    state,
-  });
-  return `https://github.com/login/oauth/authorize?${params.toString()}`;
-}
-
-interface TokenResponse {
-  access_token?: string;
-  error?: string;
-  error_description?: string;
-}
-
-export async function exchangeCodeForToken(code: string, redirectUri?: string): Promise<string> {
-  const { clientId, clientSecret } = getGitHubConfig();
-  const response = await fetch('https://github.com/login/oauth/access_token', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-    },
-    body: JSON.stringify({
-      client_id: clientId,
-      client_secret: clientSecret,
-      code,
-      ...(redirectUri ? { redirect_uri: redirectUri } : {}),
-    }),
-  });
-
-  const data = (await response.json()) as TokenResponse;
-  
-  if (data.error) {
-    throw new Error(data.error_description || data.error);
-  }
-
-  return data.access_token!;
-}
-
 export async function getGitHubUser(accessToken: string): Promise<GitHubUser> {
   const response = await fetch('https://api.github.com/user', {
     headers: {
@@ -704,12 +639,8 @@ export async function getGitHubRepos(
   return result;
 }
 
-export async function createOrUpdateUser(
-  githubUser: GitHubUser,
-  accessToken: string
-) {
+export async function createOrUpdateUser(githubUser: GitHubUser) {
   const githubId = String(githubUser.id);
-  const encryptedToken = encryptToken(accessToken);
 
   const existingByGithubId = await prisma.user.findUnique({
     where: { githubId },
@@ -722,7 +653,7 @@ export async function createOrUpdateUser(
         username: githubUser.login,
         email: githubUser.email,
         avatarUrl: githubUser.avatar_url,
-        accessToken: encryptedToken,
+        accessToken: null,
       },
     });
   }
@@ -734,14 +665,13 @@ export async function createOrUpdateUser(
       username: githubUser.login,
       email: githubUser.email,
       avatarUrl: githubUser.avatar_url,
-      accessToken: encryptedToken,
+      accessToken: null,
     },
     create: {
       githubId,
       username: githubUser.login,
       email: githubUser.email,
       avatarUrl: githubUser.avatar_url,
-      accessToken: encryptedToken,
     },
   });
 }

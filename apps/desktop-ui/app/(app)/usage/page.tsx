@@ -10,9 +10,6 @@ import {
 } from "recharts"
 import { apiFetch } from "@/lib/api"
 import { cn } from "@/lib/utils"
-import { EmptyState } from "@/components/empty-state"
-import { InsightsPanel } from "@/components/insights/insights-panel"
-import { useWorkspace } from "@/hooks/use-workspace"
 
 interface UsageSummary {
   totalCostUsd: number
@@ -121,18 +118,7 @@ const sortLabels: Record<SortKey, string> = {
   recent: 'Most recent',
 }
 
-type UsageView = 'insights' | 'usage'
-
-const viewLabels: Record<UsageView, string> = {
-  insights: 'Workspace insights',
-  usage: 'My usage',
-}
-
 export default function UsagePage() {
-  // W15b: the active workspace's insights (all members' runs and delivery) next
-  // to the caller's own agent-run usage across workspaces.
-  const { activeWorkspace } = useWorkspace()
-  const [view, setView] = useState<UsageView>('insights')
   const [summary, setSummary] = useState<UsageSummary | null>(null)
   const [byTask, setByTask] = useState<ByTaskResponse | null>(null)
   const [loading, setLoading] = useState(true)
@@ -175,41 +161,14 @@ export default function UsagePage() {
       <header className="h-14 border-b border-linear-border flex items-center px-4 sm:px-6 bg-linear-bg gap-3" data-tauri-drag-region>
         <BarChart3 className="w-5 h-5 text-linear-text-secondary flex-shrink-0" />
         <h1 className="text-lg font-semibold">Usage</h1>
-        <div role="tablist" aria-label="Usage views" className="inline-flex rounded-sm border border-linear-border p-0.5">
-          {(Object.keys(viewLabels) as UsageView[]).map((key) => (
-            <button
-              key={key}
-              type="button"
-              role="tab"
-              aria-selected={view === key}
-              onClick={() => setView(key)}
-              className={cn(
-                "rounded-[3px] px-2.5 py-1 text-xs transition-colors",
-                view === key ? "bg-linear-bg-tertiary text-linear-text" : "text-linear-text-secondary hover:text-linear-text",
-              )}
-            >
-              {viewLabels[key]}
-            </button>
-          ))}
-        </div>
-        {view === 'usage' && (
-          <span className="text-xs text-linear-text-tertiary bg-linear-bg-tertiary px-1.5 py-0.5 rounded">
-            last 30 days
-          </span>
-        )}
+        <span className="text-xs text-linear-text-tertiary bg-linear-bg-tertiary px-1.5 py-0.5 rounded">
+          last 30 days
+        </span>
         <div className="flex-1 h-full" data-tauri-drag-region />
       </header>
 
       <div className="flex-1 min-h-0 overflow-y-auto bg-linear-bg">
-        {view === 'insights' ? (
-          <div className="p-4 sm:p-6 max-w-7xl mx-auto">
-            {activeWorkspace ? (
-              <InsightsPanel key={activeWorkspace.id} scope={{ kind: 'workspace', id: activeWorkspace.id }} />
-            ) : (
-              <EmptyState icon={BarChart3} title="No workspace selected" description="Pick a workspace in the sidebar to see its insights." />
-            )}
-          </div>
-        ) : loading && !summary ? (
+        {loading && !summary ? (
           <div className="flex items-center justify-center py-20">
             <Loader2 className="w-5 h-5 animate-spin text-linear-text-tertiary" />
           </div>

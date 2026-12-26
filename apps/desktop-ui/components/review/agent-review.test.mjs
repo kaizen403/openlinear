@@ -97,23 +97,11 @@ describe('W19a agent review section', () => {
     await waitFor(() => expect(toasts.success).toHaveBeenCalledWith('Created ENG-8', expect.anything()))
   })
 
-  it('W19b: Remember opens the knowledge form prefilled from the finding, with the review as its source', async () => {
-    api.fetchAgentReviews = vi.fn(async () => ({ reviews: [review({ findings: [finding({})] })], reviewing: false }))
-    show()
-    fireEvent.click(await screen.findByRole('button', { name: /Remember/ }))
-    const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByText('Remember for later runs')).toBeTruthy()
-    expect(within(dialog).getByLabelText('Title').value).toBe('Division by zero')
-    expect(within(dialog).getByLabelText('What agents should know').value).toBe('Guard b === 0.')
-    expect(within(dialog).getByRole('radio', { name: 'Convention' }).getAttribute('aria-checked')).toBe('true')
-  })
-
   it('offers no issue button without a project, and says when nothing was found', async () => {
     api.fetchAgentReviews = vi.fn(async () => ({ reviews: [review({ findings: [finding({})] })], reviewing: false }))
     show({ projectId: null })
     await screen.findByText('Division by zero')
     expect(screen.queryByRole('button', { name: /Issue/ })).toBeNull()
-    expect(screen.queryByRole('button', { name: /Remember/ })).toBeNull()
     cleanup()
     api.fetchAgentReviews = vi.fn(async () => ({ reviews: [review({ findings: [], usage: { usd: 0, inputTokens: 0, outputTokens: 0 } })], reviewing: false }))
     show()

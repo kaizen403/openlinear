@@ -2,11 +2,9 @@
 
 import { useRef, useState } from "react"
 import { useMutation, useQuery } from "@tanstack/react-query"
-import { BookOpen, Bot, FilePlus2, Loader2, MessageSquarePlus, Square } from "lucide-react"
+import { Bot, FilePlus2, Loader2, MessageSquarePlus, Square } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { KnowledgeForm } from "@/components/knowledge/knowledge-form"
 import { focusRing } from "@/components/ui/focus-ring"
 import { cancelAgentReview, fetchAgentReviews, startAgentReview, type AgentReview, type AgentReviewFinding } from "@/lib/api/agent-reviews"
 import { isApiErrorCode, toastApiError } from "@/lib/api/errors"
@@ -41,13 +39,11 @@ export interface AgentReviewSectionProps {
   onJump: (finding: AgentReviewFinding) => void
 }
 
-function FindingRow({ finding, review, onComment, onIssue, onRemember, onJump, creating }: {
+function FindingRow({ finding, review, onComment, onIssue, onJump, creating }: {
   finding: AgentReviewFinding
   review: AgentReview
   onComment: () => void
   onIssue: (() => void) | null
-  /** W19b: turn the lesson into project knowledge (a person edits it first). */
-  onRemember: (() => void) | null
   onJump: () => void
   creating: boolean
 }) {
@@ -83,12 +79,6 @@ function FindingRow({ finding, review, onComment, onIssue, onRemember, onJump, c
             <button type="button" disabled={creating} onClick={onIssue} className={cn("flex h-6 items-center gap-1 rounded-sm px-1.5 text-[11px] text-linear-text-secondary hover:bg-foreground/5 hover:text-foreground disabled:opacity-50", focusRing)} title="Create a sub-issue with this finding">
               {creating ? <Loader2 className="h-3 w-3 motion-safe:animate-spin" aria-hidden="true" /> : <FilePlus2 className="h-3 w-3" aria-hidden="true" />}
               Issue
-            </button>
-          )}
-          {onRemember && (
-            <button type="button" onClick={onRemember} className={cn("flex h-6 items-center gap-1 rounded-sm px-1.5 text-[11px] text-linear-text-secondary hover:bg-foreground/5 hover:text-foreground", focusRing)} title="Save the lesson as project knowledge, so later runs know it">
-              <BookOpen className="h-3 w-3" aria-hidden="true" />
-              Remember
             </button>
           )}
         </span>
@@ -151,8 +141,6 @@ export function AgentReviewSection({ taskId, projectId, identifier, live, onComm
     }
   }
 
-  const [remembering, setRemembering] = useState<{ review: AgentReview; finding: AgentReviewFinding } | null>(null)
-
   const latest = reviews.data?.reviews[0] ?? null
   const running = latest?.status === "running"
   const startDisabled = live || running || start.isPending
@@ -213,37 +201,10 @@ export function AgentReviewSection({ taskId, projectId, identifier, live, onComm
               creating={creating.has(finding.id)}
               onComment={() => onComment(finding)}
               onIssue={projectId ? () => void createIssue(latest, finding) : null}
-              onRemember={projectId ? () => setRemembering({ review: latest, finding }) : null}
               onJump={() => onJump(finding)}
             />
           ))}
         </ul>
-      )}
-      {projectId && (
-        <Dialog open={remembering !== null} onOpenChange={(open) => { if (!open) setRemembering(null) }}>
-          <DialogContent className="max-w-xl">
-            <DialogHeader>
-              <DialogTitle>Remember for later runs</DialogTitle>
-              <DialogDescription>Write it as a general rule; every agent run in this project will get it. The finding is kept as its source.</DialogDescription>
-            </DialogHeader>
-            {remembering && (
-              <KnowledgeForm
-                projectId={projectId}
-                initial={{
-                  kind: "convention",
-                  title: remembering.finding.title,
-                  body: remembering.finding.body || remembering.finding.title,
-                  sourceRef: { taskId, reviewId: remembering.review.id, findingId: remembering.finding.id, commit: remembering.review.commit },
-                }}
-                onCancel={() => setRemembering(null)}
-                onSaved={() => {
-                  setRemembering(null)
-                  toast.success("Saved as project knowledge", { description: "Agents get it from their next run in this project." })
-                }}
-              />
-            )}
-          </DialogContent>
-        </Dialog>
       )}
     </section>
   )

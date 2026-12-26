@@ -1,20 +1,15 @@
 "use client"
 
-import { useState, useEffect } from "react"
-import { useQuery } from "@tanstack/react-query"
-import { fetchProjectPlans, plansAwaitingReview } from "@/lib/api/plans"
-import { fetchProjectKnowledge } from "@/lib/api/knowledge"
-import { queryKeys } from "@/lib/query/keys"
+import { useState, useEffect, type MouseEvent } from "react"
 import Link from "next/link"
 import { usePathname, useSearchParams, useRouter } from "next/navigation"
 import { useTheme } from "next-themes"
 import {
     Home, Inbox, Layers, Settings,
-    PanelLeftClose, LogOut, Archive, Brain, BarChart3,
+    PanelLeftClose, LogOut, Archive, Brain, BarChart3, X,
     ChevronRight, ChevronDown, Hexagon, Plus,
     ChevronsUpDown, Building2, Users, FolderKanban, Columns3,
     User as UserIcon, Sun, Moon, Monitor,
-    ClipboardList, Repeat, BookOpen,
 } from "lucide-react"
 
 import { useAuth } from "@/hooks/use-auth"
@@ -25,6 +20,7 @@ import { BRAND_COLORS } from "@/lib/design-tokens"
 import { useUnreadNotificationCount } from "@/hooks/use-notifications"
 import { unreadCountQuery } from "@/lib/query/notifications"
 import { useAppQueryClient } from "@/lib/query/use-app-query-client"
+import { JiraLogo, LinearLogo } from "@/components/brand/integration-logos"
 
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 
@@ -128,32 +124,6 @@ function WorkspaceSwitcher() {
     )
 }
 
-/** W17b: how many of the project's plans wait for review (fetched only while the project is expanded). */
-function PlansAwaitingBadge({ projectId }: { projectId: string }) {
-    const client = useAppQueryClient()
-    const plans = useQuery({ queryKey: queryKeys.plans.list(projectId), queryFn: () => fetchProjectPlans(projectId), retry: false, staleTime: 60_000 }, client)
-    const count = plansAwaitingReview(plans.data ?? [])
-    if (count === 0) return null
-    return (
-        <span className="ml-auto rounded-full bg-warning/15 px-1.5 text-[10px] font-semibold text-warning" aria-label={`${count} ${count === 1 ? "plan" : "plans"} to review`}>
-            {count}
-        </span>
-    )
-}
-
-/** W19b: knowledge proposals (from agents) waiting for a person's approval. */
-function KnowledgeProposalsBadge({ projectId }: { projectId: string }) {
-    const client = useAppQueryClient()
-    const knowledge = useQuery({ queryKey: queryKeys.knowledge.list(projectId), queryFn: () => fetchProjectKnowledge(projectId), retry: false, staleTime: 60_000 }, client)
-    const count = (knowledge.data ?? []).filter((entry) => entry.status === "proposed").length
-    if (count === 0) return null
-    return (
-        <span className="ml-auto rounded-full bg-warning/15 px-1.5 text-[10px] font-semibold text-warning" aria-label={`${count} knowledge ${count === 1 ? "proposal" : "proposals"} to review`}>
-            {count}
-        </span>
-    )
-}
-
 function ProjectSection({ project, pathname, searchParams, isActive, onSelect }: {
     project: { id: string; name: string };
     pathname: string;
@@ -169,10 +139,6 @@ function ProjectSection({ project, pathname, searchParams, isActive, onSelect }:
 
     const isBoardActive = pathname === "/projects/board" && searchParams.get("id") === project.id
     const isIssuesActive = pathname === "/projects/issues" && searchParams.get("id") === project.id
-    const isPlansActive = pathname === "/projects/plans" && searchParams.get("id") === project.id
-    const isSchedulesActive = pathname === "/projects/schedules" && searchParams.get("id") === project.id
-    const isKnowledgeActive = pathname === "/projects/knowledge" && searchParams.get("id") === project.id
-    const isInsightsActive = pathname === "/projects/insights" && searchParams.get("id") === project.id
     const isTeamsActive = (pathname === "/teams" || pathname === "/teams/issues" || pathname === "/teams/manage") && searchParams.get("projectId") === project.id
     const isSettingsActive = pathname === "/projects/manage" && searchParams.get("id") === project.id
 
@@ -222,40 +188,6 @@ function ProjectSection({ project, pathname, searchParams, isActive, onSelect }:
                         <span>Issues</span>
                     </Link>
                     <Link
-                        href={`/projects/plans?id=${project.id}&name=${encodeURIComponent(project.name)}`}
-                        onClick={onSelect}
-                        className={subNavItemClass(isPlansActive)}
-                    >
-                        <ClipboardList className="w-3.5 h-3.5 flex-shrink-0" />
-                        <span>Plans</span>
-                        <PlansAwaitingBadge projectId={project.id} />
-                    </Link>
-                    <Link
-                        href={`/projects/schedules?id=${project.id}&name=${encodeURIComponent(project.name)}`}
-                        onClick={onSelect}
-                        className={subNavItemClass(isSchedulesActive)}
-                    >
-                        <Repeat className="w-3.5 h-3.5 flex-shrink-0" />
-                        <span>Recurring</span>
-                    </Link>
-                    <Link
-                        href={`/projects/knowledge?id=${project.id}&name=${encodeURIComponent(project.name)}`}
-                        onClick={onSelect}
-                        className={subNavItemClass(isKnowledgeActive)}
-                    >
-                        <BookOpen className="w-3.5 h-3.5 flex-shrink-0" />
-                        <span>Knowledge</span>
-                        <KnowledgeProposalsBadge projectId={project.id} />
-                    </Link>
-                    <Link
-                        href={`/projects/insights?id=${project.id}&name=${encodeURIComponent(project.name)}`}
-                        onClick={onSelect}
-                        className={subNavItemClass(isInsightsActive)}
-                    >
-                        <BarChart3 className="w-3.5 h-3.5 flex-shrink-0" />
-                        <span>Insights</span>
-                    </Link>
-                    <Link
                         href={`/teams?projectId=${project.id}`}
                         className={subNavItemClass(isTeamsActive)}
                     >
@@ -275,6 +207,21 @@ function ProjectSection({ project, pathname, searchParams, isActive, onSelect }:
     )
 }
 
+const SYNC_DISMISS_KEY = "openlinear:sidebarSyncDismissed"
+
+type SyncDismissed = { jira: boolean; linear: boolean }
+
+function readSyncDismissed(): SyncDismissed {
+    try {
+        const raw = localStorage.getItem(SYNC_DISMISS_KEY)
+        if (!raw) return { jira: false, linear: false }
+        const parsed = JSON.parse(raw) as Partial<SyncDismissed>
+        return { jira: parsed.jira === true, linear: parsed.linear === true }
+    } catch {
+        return { jira: false, linear: false }
+    }
+}
+
 export function Sidebar({ open, onClose, width }: SidebarProps) {
     const pathname = usePathname()
     const searchParams = useSearchParams()
@@ -284,6 +231,21 @@ export function Sidebar({ open, onClose, width }: SidebarProps) {
     const { setTheme } = useTheme()
     const [isTauri, setIsTauri] = useState(false)
     const [isFullscreen, setIsFullscreen] = useState(false)
+    const [syncDismissed, setSyncDismissed] = useState<SyncDismissed>({ jira: false, linear: false })
+
+    useEffect(() => {
+        setSyncDismissed(readSyncDismissed())
+    }, [])
+
+    const dismissSync = (which: keyof SyncDismissed) => (event: MouseEvent<HTMLButtonElement>) => {
+        event.preventDefault()
+        event.stopPropagation()
+        setSyncDismissed((prev) => {
+            const next = { ...prev, [which]: true }
+            localStorage.setItem(SYNC_DISMISS_KEY, JSON.stringify(next))
+            return next
+        })
+    }
 
     useEffect(() => {
         const isTauriDesktop = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
@@ -470,12 +432,64 @@ export function Sidebar({ open, onClose, width }: SidebarProps) {
                 </div>
             </nav>
 
-            <div className="mt-auto p-3 border-t border-linear-border min-w-0">
+            <div className="mt-auto p-3 border-t border-linear-border min-w-0 space-y-0.5">
+                {!syncDismissed.jira && (
+                    <div
+                        className={cn(
+                            "flex items-center w-full rounded-sm transition-all duration-200",
+                            pathname === "/settings" && searchParams.get("section") === "jira"
+                                ? "bg-linear-bg-tertiary text-linear-text"
+                                : "text-linear-text-secondary hover:text-linear-text hover:bg-linear-bg-tertiary/50"
+                        )}
+                    >
+                        <Link
+                            href="/settings?section=jira"
+                            className="flex items-center gap-3 min-w-0 flex-1 px-3 py-2 text-sm font-medium"
+                        >
+                            <JiraLogo className="w-4 h-4 flex-shrink-0" />
+                            <span className="truncate">Sync with Jira</span>
+                        </Link>
+                        <button
+                            type="button"
+                            onClick={dismissSync("jira")}
+                            className="mr-1.5 w-4 h-4 rounded flex items-center justify-center text-linear-text-tertiary hover:text-linear-text"
+                            aria-label="Hide Sync with Jira"
+                        >
+                            <X className="w-2.5 h-2.5" />
+                        </button>
+                    </div>
+                )}
+                {!syncDismissed.linear && (
+                    <div
+                        className={cn(
+                            "flex items-center w-full rounded-sm transition-all duration-200",
+                            pathname === "/settings" && searchParams.get("section") === "linear"
+                                ? "bg-linear-bg-tertiary text-linear-text"
+                                : "text-linear-text-secondary hover:text-linear-text hover:bg-linear-bg-tertiary/50"
+                        )}
+                    >
+                        <Link
+                            href="/settings?section=linear"
+                            className="flex items-center gap-3 min-w-0 flex-1 px-3 py-2 text-sm font-medium"
+                        >
+                            <LinearLogo className="w-4 h-4 flex-shrink-0" />
+                            <span className="truncate">Sync with Linear</span>
+                        </Link>
+                        <button
+                            type="button"
+                            onClick={dismissSync("linear")}
+                            className="mr-1.5 w-4 h-4 rounded flex items-center justify-center text-linear-text-tertiary hover:text-linear-text"
+                            aria-label="Hide Sync with Linear"
+                        >
+                            <X className="w-2.5 h-2.5" />
+                        </button>
+                    </div>
+                )}
                 <Link
                     href="/settings"
                     className={cn(
                         "flex items-center gap-3 w-full px-3 py-2 rounded-sm text-sm font-medium transition-all duration-200",
-                        pathname === "/settings"
+                        pathname === "/settings" && searchParams.get("section") !== "jira" && searchParams.get("section") !== "linear"
                             ? "bg-linear-bg-tertiary text-linear-text"
                             : "text-linear-text-secondary hover:text-linear-text hover:bg-linear-bg-tertiary/50"
                     )}
@@ -592,15 +606,7 @@ export function Sidebar({ open, onClose, width }: SidebarProps) {
                             </DropdownMenuItem>
                         </DropdownMenuContent>
                     </DropdownMenu>
-                ) : (
-                    <a
-                        href="/login"
-                        className="flex items-center justify-center gap-2 w-full px-3 py-2 rounded-sm text-sm font-medium bg-linear-accent hover:bg-linear-accent-hover text-white transition-colors"
-                    >
-                        <UserIcon className="w-4 h-4" />
-                        Sign in
-                    </a>
-                )}
+                ) : null}
             </div>
             </div>
         </aside>

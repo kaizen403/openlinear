@@ -150,21 +150,10 @@ describe('Phase 0 security regressions', () => {
     });
   });
 
-  describe('GitHub OAuth (removed apps)', () => {
-    it('keeps GitHub sign-in disabled', async () => {
-      const previous = process.env.OPENLINEAR_ENABLE_GITHUB_OAUTH;
-      delete process.env.OPENLINEAR_ENABLE_GITHUB_OAUTH;
-      try {
-        const res = await http().get('/api/auth/github').redirects(0);
-        expect(res.status).toBe(503);
-        expect(res.body.error?.code ?? res.body.code).toBe('GITHUB_OAUTH_DISABLED');
-      } finally {
-        if (previous === undefined) {
-          delete process.env.OPENLINEAR_ENABLE_GITHUB_OAUTH;
-        } else {
-          process.env.OPENLINEAR_ENABLE_GITHUB_OAUTH = previous;
-        }
-      }
+  describe('GitHub OAuth (removed)', () => {
+    it('does not serve GitHub OAuth sign-in', async () => {
+      const res = await http().get('/api/auth/github').redirects(0);
+      expect(res.status).toBe(404);
     });
   });
 

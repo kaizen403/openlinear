@@ -131,12 +131,52 @@ fn is_inheritable(key: &str) -> bool {
     INHERITED_ENV_PREFIXES.iter().any(|prefix| key.starts_with(*prefix)) && !looks_secret(key)
 }
 
+/// macOS GUI apps inherit `/usr/bin:/bin:/usr/sbin:/sbin`. Homebrew and
+/// user-local CLIs such as `gh` live outside that PATH, so prepend the
+/// usual install dirs before the sidecar looks them up.
+fn enriched_cli_path(current: Option<&str>) -> String {
+    let mut dirs: Vec<String> = Vec::new();
+    let mut push = |dir: String| {
+        if !dir.is_empty() && !dirs.iter().any(|existing| existing == &dir) {
+            dirs.push(dir);
+        }
+    };
+    if let Ok(home) = std::env::var("HOME") {
+        push(format!("{home}/.local/bin"));
+    }
+    for dir in [
+        "/opt/homebrew/bin",
+        "/opt/homebrew/sbin",
+        "/usr/local/bin",
+        "/usr/local/sbin",
+    ] {
+        push(dir.to_string());
+    }
+    if let Some(path) = current {
+        for dir in path.split(':') {
+            push(dir.to_string());
+        }
+    }
+    dirs.join(":")
+}
+
 fn inherited_env() -> Vec<(String, String)> {
     // vars_os: a non-UTF-8 variable is skipped instead of panicking the launcher.
-    std::env::vars_os()
+    let mut env: Vec<(String, String)> = std::env::vars_os()
         .filter_map(|(key, value)| Some((key.into_string().ok()?, value.into_string().ok()?)))
         .filter(|(key, _)| is_inheritable(key))
-        .collect()
+        .collect();
+    let current_path = env
+        .iter()
+        .find(|(key, _)| key == "PATH")
+        .map(|(_, value)| value.clone());
+    let enriched = enriched_cli_path(current_path.as_deref());
+    if let Some((_, path)) = env.iter_mut().find(|(key, _)| key == "PATH") {
+        *path = enriched;
+    } else {
+        env.push(("PATH".to_string(), enriched));
+    }
+    env
 }
 
 /// The opt-in secrets the user listed in the settings store, if they are set
@@ -588,6 +628,14 @@ mod tests {
         for key in ["DATABASE_URL", "JWT_SECRET", "TOKEN_ENCRYPTION_KEY"] {
             assert!(SIDECAR_FORBIDDEN_ENV.iter().any(|name| *name == key));
         }
+    }
+
+    #[test]
+    fn test_gui_path_includes_homebrew_for_github_cli() {
+        let path = enriched_cli_path(Some("/usr/bin:/bin:/usr/sbin:/sbin"));
+        assert!(path.split(':').any(|dir| dir == "/opt/homebrew/bin"));
+        assert!(path.split(':').any(|dir| dir == "/usr/bin"));
+        assert!(path.starts_with('/') || path.contains("/.local/bin"));
     }
 
     #[test]

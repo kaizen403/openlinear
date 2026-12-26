@@ -90,10 +90,11 @@ cd apps/mcp && wrangler deploy
 
 Two auth methods co-exist in `apps/api/src/middleware/auth.ts`:
 
-1. **GitHub OAuth + JWT** (primary, for humans)
-   - Login: `GET /api/auth/github` → GitHub OAuth → JWT (7-day, signed with `JWT_SECRET`)
+1. **Local session + JWT** (primary, for humans)
+   - Login: `POST /api/auth/local` → JWT (signed with `JWT_SECRET`)
    - Header: `Authorization: Bearer <jwt>`
    - JWT payload: `{ userId, username }`
+   - GitHub repo/PR/clone access uses the GitHub CLI (`gh auth token`) on the machine running the API. There is no GitHub OAuth app.
 
 2. **Personal Access Token / PAT** (for MCP + API clients)
    - Format: `ol_pat_<32-char-lowercase-hex>` (e.g. `ol_pat_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx`)
@@ -135,7 +136,7 @@ All routes under `/api/` prefix. Auth required unless noted.
 
 | Prefix | File | Key endpoints |
 |---|---|---|
-| `/api/auth` | `auth.ts` | GitHub OAuth, JWT refresh, logout |
+| `/api/auth` | `auth.ts` | Local session, JWT refresh, logout |
 | `/api/tasks` | `tasks.ts` | CRUD + `POST /api/tasks/bulk` (max 100, atomic) |
 | `/api/projects` | `projects.ts` | CRUD + access management |
 | `/api/teams` | `teams.ts` | CRUD + member management |

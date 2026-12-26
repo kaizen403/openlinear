@@ -72,9 +72,24 @@ export type StreamStatus = 'idle' | 'streaming' | 'error';
  */
 export const OUTCOME_REFRESH_DELAYS_MS: readonly number[] = [2_000, 5_000, 15_000, 30_000];
 
+export type ChatTurnModel = {
+  instanceId: string;
+  model: string;
+  effort?: string;
+  contextWindow?: number;
+  fast?: boolean;
+};
+
 export interface SendOptions {
   /** Confirmation codes approved with an explicit control (sent as `confirmationTokens`). */
   confirmationTokens?: string[];
+  /** Local provider model chosen in the composer. */
+  model?: ChatTurnModel;
+}
+
+export interface UseChatStreamOptions {
+  /** Current composer model. Confirm and Retry reuse it so local turns stay on the selected CLI. */
+  model?: ChatTurnModel | null;
 }
 
 /** What the transcript needs to render confirmation cards and Retry. */
@@ -93,6 +108,7 @@ interface TurnRequest {
   content: string;
   attachmentIds?: string[];
   confirmationTokens?: string[];
+  model?: ChatTurnModel;
 }
 
 interface ActiveTurn {
@@ -110,7 +126,9 @@ function nextLocalId(): string {
   return `turn-${Date.now().toString(36)}-${localIdCounter}`;
 }
 
-export function useChatStream() {
+export function useChatStream(options: UseChatStreamOptions = {}) {
+  const modelRef = useRef<ChatTurnModel | null>(options.model ?? null);
+  modelRef.current = options.model ?? null;
   const [messages, setMessages] = useState<StreamingMessage[]>([]);
   const [status, setStatusState] = useState<StreamStatus>('idle');
   const [streamingContent, setStreamingContent] = useState('');
@@ -295,6 +313,7 @@ export function useChatStream() {
       content,
       ...(attachmentIds?.length ? { attachmentIds } : {}),
       ...(tokens.length ? { confirmationTokens: tokens } : {}),
+      ...(options.model ? { model: options.model } : {}),
     };
     const turn: ActiveTurn = { id: nextLocalId(), codes: new Set(), acknowledged: false, request };
     turnRef.current = turn;
@@ -376,6 +395,7 @@ export function useChatStream() {
       content,
       attachmentIds,
       ...(tokens.length ? { confirmationTokens: tokens } : {}),
+      ...(options.model ? { model: options.model } : {}),
       signal: controller.signal,
       onChunk: (chunk: ChatChunk) => {
         if (!isCurrent()) return;
@@ -521,7 +541,11 @@ export function useChatStream() {
     if (!confirmation || confirmationsRef.current[code]?.phase !== 'pending') return false;
     if (isConfirmationExpired(confirmation)) return false;
     confirmLocksRef.current.add(code);
-    void send(sessionId, confirmationMessage(confirmation), undefined, { confirmationTokens: [code] });
+    const model = modelRef.current;
+    void send(sessionId, confirmationMessage(confirmation), undefined, {
+      confirmationTokens: [code],
+      ...(model ? { model } : {}),
+    });
     return true;
   }, [send]);
 
@@ -567,7 +591,10 @@ export function useChatStream() {
       request.sessionId,
       request.content,
       request.attachmentIds,
-      request.confirmationTokens ? { confirmationTokens: request.confirmationTokens } : {},
+      {
+        ...(request.confirmationTokens ? { confirmationTokens: request.confirmationTokens } : {}),
+        ...(request.model ? { model: request.model } : {}),
+      },
     );
   }, [send]);
 

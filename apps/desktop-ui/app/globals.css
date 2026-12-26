@@ -276,6 +276,25 @@
 
 }
 
+/* Frameless macOS window: clip the page to the same curve as native windows. */
+html[data-openlinear-runtime="tauri"][data-openlinear-platform="macos"],
+html[data-openlinear-runtime="tauri"][data-openlinear-platform="macos"] body {
+  background: transparent;
+}
+
+html[data-openlinear-runtime="tauri"][data-openlinear-platform="macos"] {
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+html[data-openlinear-runtime="tauri"][data-openlinear-platform="macos"] body {
+  background-color: rgb(var(--background));
+}
+
+html[data-openlinear-runtime="tauri"][data-openlinear-platform="macos"][data-openlinear-window-filled="true"] {
+  border-radius: 0;
+}
+
 /* ── Dark scrollbars ─────────────────────────────────── */
 * {
   scrollbar-width: thin;

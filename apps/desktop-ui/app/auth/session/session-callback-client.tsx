@@ -17,12 +17,8 @@ import { useAuth } from "@/hooks/use-auth"
  * (via `verifyCallbackToken`, which round-trips to `/api/auth/me`) before
  * adopting it, and it's the only place in the app that does so.
  *
- * The web GitHub OAuth flow's success redirect must point here (with
- * `?token=`) for this to work end to end — see the note in
- * lib/api/auth.ts / the T5 writeup for the exact API-side redirect target.
- * Desktop login is unaffected: it never puts the token in the window URL —
- * it arrives via a `openlinear://callback` deep link handled over Tauri IPC
- * (see the `auth:callback` listener in hooks/use-auth.tsx).
+ * SSO still redirects here with `?token=` after a successful identity-provider
+ * login.
  */
 export function SessionCallbackClient() {
   const router = useRouter()
@@ -40,12 +36,12 @@ export function SessionCallbackClient() {
 
     if (authError) {
       console.error("[Auth] Session callback error:", authError)
-      router.replace("/login")
+      router.replace("/")
       return
     }
 
     if (!token) {
-      router.replace("/login")
+      router.replace("/")
       return
     }
 
@@ -57,7 +53,7 @@ export function SessionCallbackClient() {
       } catch (err) {
         console.warn("[Auth] Failed to verify session callback token:", err)
         setError("That sign-in link is no longer valid. Please sign in again.")
-        window.setTimeout(() => router.replace("/login"), 1800)
+        window.setTimeout(() => router.replace("/"), 1800)
       }
     })()
   }, [searchParams, router, refreshUser])

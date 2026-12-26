@@ -223,6 +223,7 @@ describe('W05a/W06a: durable run engine survives SIGKILL of the sidecar', () => 
   }
 
   beforeAll(async () => {
+    process.env.OPENLINEAR_GH_TOKEN = `gho_e2e_${RUN}_token_value_0123456789abcd`;
     root = mkdtempSync(join(tmpdir(), 'ol-run-engine-e2e-'));
     const home = join(root, 'home');
     appData = join(root, 'app');

@@ -35,7 +35,6 @@ import type { TenancyContext } from '../tenancy/types';
 import { assertNotBlocked, notifyUnblockedDependents } from './task-dependencies';
 import { assertTaskAccess, isOwnershipError, type OwnedTask } from './ownership';
 import { logActivity } from './activity';
-import { decryptUserAccessToken } from './github';
 import type { GitCredentialEffect } from './github-app';
 import { assertVerifiedForDone, verificationSnapshotFor } from './execution-verification';
 import { brokerAttemptGitCredential, revokeAttemptGitCredentials } from './github-app-credentials';
@@ -1032,10 +1031,10 @@ export async function refreshTaskPullRequest(input: {
     throw new HttpError(403, 'PAT_WORKSPACE_RESTRICTED',
       'Account-wide credentials are not available to a workspace-bound personal access token');
   }
-  const user = await prisma.user.findUnique({ where: { id: input.userId }, select: { accessToken: true } });
-  const accessToken = decryptUserAccessToken(user?.accessToken ?? null);
+  const { getGhAuthToken } = await import('./github-cli');
+  const accessToken = await getGhAuthToken();
   if (!accessToken) {
-    throw new HttpError(400, 'GITHUB_NOT_LINKED', 'GitHub authentication required to refresh PR status');
+    throw new HttpError(400, 'GITHUB_NOT_LINKED', 'GitHub CLI authentication required to refresh PR status');
   }
 
   const query = new URLSearchParams({ head: `${owner}:${branch}`, state: 'all', per_page: '1' });

@@ -46,6 +46,7 @@ export const SIDECAR_ROUTES: readonly SidecarRoute[] = [
   { route: 'POST /api/transcribe', pattern: /^\/api\/transcribe$/ },
   // Settings → Agents: the runner catalogue (FE-02) and project trust grants (FE-03).
   { route: 'GET /api/runners', pattern: /^\/api\/runners$/ },
+  { route: '/api/providers/**', pattern: /^\/api\/providers(?:\/|$)/ },
   { route: '/api/sandbox/grants/**', pattern: /^\/api\/sandbox\/grants(?:\/|$)/ },
   // FE-04: permission requests waiting for the user (apps/sidecar/src/routes/approvals.ts).
   { route: 'GET /api/approvals', pattern: /^\/api\/approvals$/ },

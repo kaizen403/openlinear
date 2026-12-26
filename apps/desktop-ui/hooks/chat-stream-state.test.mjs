@@ -99,4 +99,15 @@ describe('describeChatError', () => {
   it('never shows a bare "Stream error"', () => {
     expect(state.describeChatError(new Error('Stream error')).message).toBe("I couldn't get a response from the model.")
   })
+
+  it('strips leftover CLI colour codes from an unmapped chat error', () => {
+    expect(state.describeChatError(new Error('[91mError: [0mmodel crashed')).message).toBe('Error: model crashed')
+  })
+
+  it('maps a local usage-limit failure to model-picker copy', async () => {
+    const { ChatStreamError } = await import('../lib/api/chat.ts')
+    const described = state.describeChatError(new ChatStreamError('*[91mFree usage limit reached', { code: 'LOCAL_PROVIDER_USAGE_LIMIT' }))
+    expect(described.message).toBe('This model hit its usage limit.')
+    expect(described.hint).toBe('Pick another model and retry.')
+  })
 })

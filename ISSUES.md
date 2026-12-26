@@ -3207,3 +3207,1041 @@ Resolves the low left by: [2026-10-27] — Security review fixes: trust grants +
 
 ### Validation
 - Desktop typecheck clean; execution + task-detail tests: 68 passed; `task-detail-view.test.mjs`: 11 passed.
+
+---
+
+## [2026-12-23] — Check out main and bring the local stack up
+
+**Status:** Done
+**Agent:** Cursor Grok 4.7
+**Branch:** `main`
+
+### What was done
+- Stashed the uncommitted November desktop work from `dev` and checked out `origin/main` at `49569ef`.
+- Started Docker Postgres, installed dependencies, applied all 38 migrations on a fresh local database, and seeded demo data.
+- Started API `:3001`, sidecar `:3003`, UI `:3000`, landing `:3002`, MCP docs `:3004`, local MCP worker `:8788`, OpenCode `:4096`, and the Tauri desktop window.
+- Isolated OpenCode 1.18 data under OpenLinear app support because the machine-wide OpenCode 2.4 database is incompatible.
+- Changed seed project, team, and task IDs to UUIDs so the board can load against main's UUID validation.
+
+### Files changed
+- `packages/db/prisma/seed.ts` — seed IDs are UUIDs.
+
+### Issues encountered
+- GitHub sign-in is disabled on main until replacement OAuth credentials are configured.
+- Home Chat has no `CHAT_LLM_API_KEY` / `FIREWORKS_API_KEY` in `.env`.
+- The seeded project has no source repository connected.
+
+### Next steps / blockers
+- Configure GitHub OAuth if interactive sign-in is required.
+- Add a chat LLM key if Home Chat should answer.
+- November desktop work remains in `git stash`.
+
+---
+
+## [2026-12-23] — Remove GitHub OAuth and sign in locally
+
+**Status:** Done
+**Agent:** Cursor Grok 4.7
+**Branch:** `main`
+
+### What was done
+- Removed GitHub OAuth login, callback, and desktop PKCE routes from the API and UI.
+- Replaced app sign-in with `POST /api/auth/local`. When `gh` is authenticated, the session binds to that GitHub account.
+- Routed repo listing, clone, push, and PR credentials through `gh auth token` on the machine running the API.
+- Deleted leftover desktop OAuth PKCE client/server files and unused GitHub OAuth rate-limit config.
+- Updated login, profile, onboarding, and docs so GitHub access is described as the GitHub CLI.
+
+### Files changed
+- `apps/api/src/routes/auth.ts` — local session only; GitHub OAuth routes gone
+- `apps/api/src/services/github-cli.ts` — `gh auth token` helper
+- `apps/api/src/services/github.ts`, `apps/api/src/routes/repos.ts`, `apps/api/src/routes/users.ts`, `apps/api/src/services/github-app-credentials.ts`, `apps/api/src/services/execution-control.ts` — GitHub token from the CLI
+- `apps/desktop-ui/app/login/page.tsx`, `apps/desktop-ui/lib/api/auth.ts`, `apps/desktop-ui/hooks/use-auth.tsx` — Continue starts a local session
+- `apps/api/src/services/desktop-auth.ts`, `apps/api/src/schemas/auth.ts`, `apps/desktop-ui/lib/api/desktop-auth.ts` — deleted unused OAuth desktop flow
+- `AGENTS.md`, `README.md`, `docs/ARCHITECTURE.md`, `docs/features/github-integration.md` — auth docs
+
+### Verification
+- Typecheck: `@openlinear/api`, `@openlinear/desktop-ui` green
+- API tests: 965 passed, 3 skipped
+- Desktop UI unit tests: 1215 passed, 9 skipped
+- Browser: `/login` Continue signed in as `anjusinghn`; Settings showed GitHub CLI id `145702637`; Create Project → My Repos listed `anjusinghn` repositories
+- Live API: `GET /api/auth/github` and `POST /api/auth/desktop/authorize` return 404
+
+### Issues encountered
+- Local login as the `gh` user does not show the seed `demo` workspace.
+- `DesktopAuthCode` remains in the Prisma schema unused.
+- GitHub App credential fallback still uses the DB kind/policy name `user_oauth` because of the existing CHECK constraint; the token itself now comes from `gh`.
+
+### Next steps / blockers
+- Commit when asked. Do not push unless asked.
+- November desktop work remains in `git stash`.
+- Drop `DesktopAuthCode` in a later migration if the unused table should go.
+
+---
+
+## [2026-12-23] — Open the home page without a login screen
+
+**Status:** Done
+**Agent:** Cursor Grok 4.7
+**Branch:** `main`
+
+### What was done
+- Removed the sign-in screen. Opening OpenLinear starts a local session and lands on the home page.
+- `/login` now redirects to `/`.
+- Removed GitHub CLI copy from the login, profile, onboarding, and repo picker UI.
+- Replaced the MCP docs header mark and README logo with the in-app OpenLinear logo.
+
+### Files changed
+- `apps/desktop-ui/hooks/use-auth.tsx` — auto-starts a local session
+- `apps/desktop-ui/app/login/page.tsx` — redirects home
+- `apps/desktop-ui/app/(app)/page.tsx` — home stays on the chat page
+- `apps/desktop-ui/components/settings/profile-section.tsx` — no GitHub CLI field
+- `apps/mcp-docs/components/header.tsx`, `apps/mcp-docs/public/brand/logo.png` — in-app logo
+- `README.md` — in-app logo
+
+### Verification
+- Typecheck: `@openlinear/desktop-ui` green
+- Desktop UI unit tests passed
+- Browser: `/` opened the home chat; `/login` redirected home; settings profile had no GitHub CLI copy; MCP docs header showed the in-app logo
+
+### Issues encountered
+- None
+
+### Next steps / blockers
+- Commit when asked. Do not push unless asked.
+- November desktop work remains in `git stash`.
+
+---
+
+## [2026-12-26] — Reopen the local app and sketch CLI-only architecture
+
+**Status:** In Progress
+**Agent:** Cursor Grok 4.7
+**Branch:** `main`
+
+### What was done
+- Restarted Docker Postgres, API `:3001`, sidecar `:3003`, UI `:3000`, and the Tauri desktop window after the machine had been idle.
+- Detected local CLIs on this Mac: `claude` 2.1.358, `codex` 0.180.0, `opencode` 2.6.7, `grok` 2.0.25.
+- Drew the proposed fully local architecture: detect those CLIs, run tasks through them, store data in local files, drop Postgres and the HTTP servers.
+
+### Files changed
+- Canvas only: local CLI architecture view. App code was not changed for this architecture yet.
+
+### Issues encountered
+- The running app still depends on the API, sidecar, and Docker Postgres.
+
+### Next steps / blockers
+- Implement the local CLI architecture if asked.
+- Commit when asked. Do not push unless asked.
+- November desktop work remains in `git stash`.
+
+---
+
+## [2026-12-26] — Detect projects without auto-adding them, and use one GitHub CLI account
+
+**Status:** Done
+**Agent:** Cursor Grok 4.7
+**Branch:** `main`
+
+### What was done
+- Home chat can detect GitHub CLI repos and local git folders, but it no longer creates a project until the user picks one.
+- Removed 18 unused auto-created projects that had been added to the `anjusinghn` workspace with no chats or tasks.
+- Bound local sign-in and GitHub listing to the active `gh` account only (`kaizen403` here). Repos and folders from the other logged-in account (`anjusinghn`) are left out.
+- Opening the app now starts a fresh local session so a stored login from the other CLI account cannot mix the two.
+
+### Files changed
+- `apps/api/src/services/project-detect.ts` — detect GitHub/local candidates; list only owned repos of the active account
+- `apps/api/src/services/github-cli.ts` — pin `gh auth token` to the active account
+- `apps/api/src/routes/projects.ts`, `apps/api/src/schemas/projects.ts`, `apps/api/src/registry.ts` — detect/adopt endpoints
+- `apps/desktop-ui/components/chat/scope-picker.tsx` — show detected projects; adopt only on select
+- `apps/desktop-ui/hooks/use-auth.tsx` — re-bind the session to the active GitHub CLI account on launch
+- `apps/desktop-ui/lib/api/projects.ts`, `apps/desktop-ui/lib/api/index.ts` — detect/adopt client
+- Tests for detect, adopt, and session rebind
+
+### Verification
+- Typecheck: `@openlinear/api`, `@openlinear/desktop-ui` green
+- API tests: 970 passed, 3 skipped
+- Desktop auth hook tests: 13 passed
+- Browser: signed in as `kaizen403`; sidebar Projects list empty; picker showed This Mac folders and `GitHub · kaizen403`; search for `anjusinghn` and `triage` found nothing; opening the picker did not create sidebar projects
+
+### Issues encountered
+- Auto-adopt on home load had created unused sidebar projects and mixed local folders from both CLI accounts into the `anjusinghn` workspace.
+
+### Next steps / blockers
+- Commit when asked. Do not push unless asked.
+- November desktop work remains in `git stash`.
+
+---
+
+## [2026-12-26] — Replace the desktop dock icon with the OpenLinear mark
+
+**Status:** Done
+**Agent:** Cursor Grok 4.7
+**Branch:** `main`
+
+### What was done
+- Replaced the desktop app icon, which had been a blue prohibition mark, with the white geometric OpenLinear logo on a dark square.
+- Regenerated the Tauri icon set (`icon.png`, `icon.icns`, `icon.ico`, and platform sizes) from that mark.
+- Updated the desktop UI favicon and PWA icons to the same mark.
+
+### Files changed
+- `apps/desktop/src-tauri/icons/` — desktop, iOS, Android, and Windows icon assets
+- `apps/desktop-ui/public/favicon.ico`, `favicon-32.png`, `icon-192.png`, `icon-512.png`, `apple-touch-icon.png` — matching web/app icons
+
+### Verification
+- Typecheck: `@openlinear/desktop-ui` green
+- Tauri rebuilt and relaunched after the icon files changed
+- Dock screenshot: OpenLinear now shows the geometric logo beside the Trash
+
+### Issues encountered
+- The first replacement used a full opaque square. The previous icon had transparent rounded corners, and `tauri dev` does not get the macOS Dock mask, so the new icon showed as a sharp square.
+
+### Next steps / blockers
+- Commit when asked. Do not push unless asked.
+- November desktop work remains in `git stash`.
+
+---
+
+## [2026-12-26] — Round the desktop Dock icon corners
+
+**Status:** Done
+**Agent:** Cursor Grok 4.7
+**Branch:** `main`
+
+### What was done
+- Restored the previous rounded-square alpha mask on the new OpenLinear desktop icon so the Dock no longer shows a sharp square.
+
+### Files changed
+- `apps/desktop/src-tauri/icons/` — regenerated from the rounded source icon
+
+### Verification
+- Typecheck: `@openlinear/desktop-ui` green
+- Tauri rebuilt and relaunched
+- Dock screenshot: OpenLinear icon is a rounded square beside the Trash
+
+### Issues encountered
+- None
+
+### Next steps / blockers
+- Commit when asked. Do not push unless asked.
+- November desktop work remains in `git stash`.
+
+---
+
+## [2026-12-26] — Use T3-style local CLI provider sessions
+
+**Status:** Done
+**Agent:** Cursor Grok 4.7
+**Branch:** `main`
+
+### What was done
+- Settings → AI Providers now lists the coding CLIs on this machine and uses each CLI's existing login, the same way T3 Code does.
+- Sidecar stores provider instances in `~/Library/Application Support/OpenLinear/providers.json`, detects Codex, Claude, Cursor, Grok, and OpenCode, and reports version plus auth status without reading credential file contents.
+- Codex and Claude runs use the instance home (`CODEX_HOME` / `CLAUDE_CONFIG_DIR`), launch args, and environment. Extra Codex instances get a shadow home that keeps `auth.json` private while sharing sessions from `CODEX_HOME`.
+- The sandbox still denies `~/.codex` and `~/.claude` by default, then re-opens the selected session homes for write so those CLIs can keep their own session files.
+- Grok, Cursor, and OpenCode appear in the providers list. Task execution is still wired for OpenCode, Codex, and Claude Code.
+
+### Files changed
+- `apps/sidecar/src/providers/` — instance store, CLI detection, Codex shadow home, session binding
+- `apps/sidecar/src/routes/providers.ts` — GET/POST/PATCH/DELETE `/api/providers`
+- `apps/sidecar/src/app.ts`, `apps/sidecar/src/index.ts` — mount the providers API and seed the store on boot
+- `apps/sidecar/src/runners/codex/index.ts`, `apps/sidecar/src/runners/claude-code/index.ts` — run with the provider session home
+- `apps/sidecar/src/runners/shared/sandboxed-process.ts` — allow writes to selected session homes
+- `apps/desktop-ui/components/settings/ai-providers-section.tsx` — T3-style list and runtime detail
+- `apps/desktop-ui/lib/api/providers.ts`, `apps/desktop-ui/lib/api/routes.ts` — sidecar client for `/api/providers`
+
+### Verification
+- Typecheck: `@openlinear/sidecar`, `@openlinear/desktop-ui` green
+- Sidecar: 1305 passed, 4 skipped; 2 sandbox corpus failures from the local Xcode license / OpenCode start timeout, unrelated to providers
+- Provider route and Codex shadow-home tests passed
+- Desktop UI unit tests: 1231 passed, 9 skipped
+- Browser: Settings → AI Providers showed Codex authenticated with the ChatGPT subscription; Claude not authenticated; Cursor and Grok authenticated; OpenCode not authenticated. Toggle, extra Codex instance with auto shadow home, remove, and launch-args save all worked. Agents page still loaded.
+
+### Issues encountered
+- Toggling a provider that was not selected would have saved the currently selected instance. The switch now patches the instance it belongs to.
+
+### Next steps / blockers
+- Wire Grok and Cursor as task runners if asked.
+- Commit when asked. Do not push unless asked.
+- November desktop work remains in `git stash`.
+
+---
+
+## [2026-12-26] — Separate This Mac and GitHub filters in the project picker
+
+**Status:** Done
+**Agent:** Cursor Grok 4.7
+**Branch:** `main`
+
+### What was done
+- Added a filter under This Mac and a separate filter under GitHub in the home chat project picker.
+- Each filter only narrows its own list. The top search still applies to projects already in the workspace.
+
+### Files changed
+- `apps/desktop-ui/components/chat/scope-picker.tsx` — independent This Mac and GitHub filter fields
+
+### Verification
+- Typecheck: `@openlinear/desktop-ui` green
+- Browser: Filter this Mac `heytutor` left GitHub unfiltered; Filter GitHub `openlinear` left the This Mac matches in place; a GitHub miss showed “No matching repositories.”
+
+### Issues encountered
+- None
+
+### Next steps / blockers
+- Commit when asked. Do not push unless asked.
+- November desktop work remains in `git stash`.
+
+---
+
+## [2026-12-26] — Curve the macOS app window edges
+
+**Status:** Done
+**Agent:** Cursor Grok 4.7
+**Branch:** `main`
+
+### What was done
+- Rounded the frameless macOS app window to the same 14px curve as native windows. The Dock icon was left as it was.
+- Made the window transparent and clipped the content view so the corners show through. The page uses the same radius and drops it when the window fills the screen.
+- Stopped asking Tauri whether the borderless window is maximized. That check temporarily adds a title bar, which fired resize and froze the webview on the first paint.
+
+### Files changed
+- `apps/desktop/src-tauri/src/macos_window.rs` — native corner clip and a fill check that reads AppKit directly
+- `apps/desktop/src-tauri/tauri.macos.conf.json` — transparent macOS window
+- `apps/desktop/src-tauri/Cargo.toml` — `macos-private-api` and AppKit screen APIs
+- `apps/desktop/src-tauri/src/lib.rs` — setup the rounded window and expose `macos_window_filled`
+- `apps/desktop-ui/components/layout/window-corners.tsx` — sync the filled state without `isMaximized`
+- `apps/desktop-ui/app/globals.css` — clip the Tauri page to the window curve
+- `apps/desktop-ui/app/layout.tsx` — mark the macOS Tauri runtime and mount window corners
+
+### Verification
+- Typecheck: `@openlinear/desktop-ui` green; `cargo check` green
+- Desktop UI unit tests: 1231 passed, 9 skipped
+- Live window: corners are transparent and curved; Home shows workspace, project, chat, and the signed-in user; Settings and Home navigation work; process CPU is idle
+
+### Issues encountered
+- The first rounding pass called `is_maximized` on resize. On a borderless macOS window that rewrites the style mask, so the app spun and the main pane stayed blank.
+- `pnpm --filter @openlinear/desktop-ui test` still fails after Vitest in `scripts/verify-onboarding-repo-scroll.mjs`, which expects an older home-page projects guard.
+
+### Next steps / blockers
+- Commit when asked. Do not push unless asked.
+- November desktop work remains in `git stash`.
+
+---
+
+## [2026-12-26] — Fix the blank desktop window after close and reopen
+
+**Status:** Done
+**Agent:** Cursor Grok 4.7
+**Branch:** `main`
+
+### What was done
+- Confirmed the reported blank Home pane: the sidebar painted, the main view stayed empty, clicks did nothing, and `openlinear-desktop` sat near 100% CPU with a multi-gigabyte footprint.
+- The freeze came from the new macOS rounded-window path. Asking Tauri whether the borderless window was maximized rewrote the style mask, which fired resize and kept the webview on its first paint.
+- After that check was removed, closed the app and started it again. Home loaded the signed-in workspace and chat, Inbox opened, and CPU stayed idle.
+
+### Files changed
+- None in this pass. The window fill check already lives in `apps/desktop/src-tauri/src/macos_window.rs`.
+
+### Verification
+- First broken launch: sidebar only, main pane blank, process ~100% CPU
+- After the fill-check fix: close, relaunch, Home shows `brainstorm heytutor`, Inbox shows the empty state, CPU 0%
+
+### Issues encountered
+- Closing the window quits the `tauri dev` process, so a restart has to launch the desktop app again.
+
+### Next steps / blockers
+- Commit when asked. Do not push unless asked.
+- November desktop work remains in `git stash`.
+
+---
+
+## [2026-12-26] — Sidebar Jira and Linear sync, plus footer close
+
+**Status:** Done
+**Agent:** Cursor Grok 4.7
+**Branch:** `main`
+
+### What was done
+- Added Sync with Jira and Sync with Linear to the bottom of the desktop sidebar, with company logos. Each item opens the matching Settings section.
+- Jira sync reads the signed-in `jira` CLI on this machine and copies issues into the current project. Linear sync takes a personal API key and does the same.
+- Added an X in that footer that closes the sidebar, next to the existing collapse control at the top.
+- Replaced that extra close row with a small X on Sync with Jira and Sync with Linear. Each X hides that item and remembers the choice. Settings stays.
+
+### Files changed
+- `apps/desktop-ui/components/layout/sidebar.tsx` — footer sync links and close button
+- `apps/desktop-ui/components/settings/integration-sync-section.tsx` — Jira and Linear sync pages
+- `apps/desktop-ui/app/(app)/settings/page.tsx` — Jira and Linear settings sections
+- `apps/desktop-ui/components/brand/integration-logos.tsx` — Jira and Linear logos
+- `apps/desktop-ui/public/brand/jira.svg` — Jira mark
+- `apps/desktop-ui/public/brand/linear.svg` — Linear mark
+- `apps/desktop-ui/lib/api/integrations.ts` — client calls for status and sync
+- `apps/desktop-ui/lib/api/index.ts` — export the integration client
+- `apps/api/src/services/jira-cli.ts` — list issues through the local Jira CLI
+- `apps/api/src/services/linear-api.ts` — list issues through Linear GraphQL
+- `apps/api/src/services/issue-sync.ts` — map and import tracker issues
+- `apps/api/src/services/issue-sync.test.ts` — mapping and skip-duplicate tests
+- `apps/api/src/services/integrations.ts` — Jira status and sync handlers
+- `apps/api/src/routes/integrations.ts` — session-only integration routes
+- `apps/api/src/schemas/integrations.ts` — request validation
+- `apps/api/src/app.ts` — mount `/api/integrations`
+- `apps/api/src/registry.ts` — inventory for the new session routes
+
+### Verification
+- `@openlinear/desktop-ui` and `@openlinear/api` typecheck passed
+- `pnpm --filter @openlinear/api test` exited 0
+- `issue-sync.test.ts`: 2 passed
+- Desktop app: footer shows the X, Sync with Jira, and Sync with Linear. The X closed the sidebar. Jira settings showed the signed-in account. Linear sync without a key showed “Enter a Linear API key”.
+- After the follow-up: each sync row has a small X, the extra close row is gone, and clicking an X hides only that item.
+
+### Issues encountered
+- A live Jira import and a live Linear import were not run from the desktop UI.
+
+### Next steps / blockers
+- Commit when asked. Do not push unless asked.
+- A Linear API key is still needed before a real Linear import can be tried.
+
+---
+
+## [2026-12-26] — Use the selected local model in Home Chat
+
+**Status:** Done
+**Agent:** Cursor Grok 4.7
+**Branch:** `main`
+
+### What was done
+- Home Chat now lists models from the local CLIs and lets the composer picker change the chat model, including when no project is selected.
+- Settings → AI Providers shows each provider's models, hide switches, Use in chat, and custom model add.
+- Suggestion chips and typed sends now include the selected provider and model. The API runs that local CLI instead of the server Home Chat model.
+- Local CLI failures now show a short error instead of the full Codex banner.
+
+### Files changed
+- `apps/sidecar/src/providers/models.ts`, `chat.ts`, `store.ts`, `types.ts` — model discovery, local chat, persisted selection
+- `apps/sidecar/src/routes/providers.ts` — models, selection, and chat endpoints
+- `apps/api/src/services/chat.ts`, `chat-local-provider.ts`, `routes/chat.ts`, `schemas/chat.ts` — run the selected local model
+- `apps/desktop-ui/components/chat/chat-model-picker.tsx`, `chat-composer.tsx`, `chat-panel.tsx` — picker and send path
+- `apps/desktop-ui/components/settings/ai-providers-section.tsx` — Models settings
+- `apps/desktop-ui/lib/api/providers.ts` — provider model client
+
+### Verification
+- Typecheck: `@openlinear/api`, `@openlinear/desktop-ui`, `@openlinear/sidecar` green
+- API tests: 972 passed, 3 skipped
+- Desktop UI unit tests: 1235 passed, 9 skipped
+- Browser: picker opened with no project selected; suggestion “Summarize this project's current status and blockers” used the selected local model and returned a heytutor status reply; typed send with `iceman-free` returned `hello from the selected model`; Settings → AI Providers listed Codex models
+
+### Issues encountered
+- Codex `gpt-6.3-astra` hit the ChatGPT usage limit during verification. The picker and send path still reached Codex.
+- Cursor reported zero models from `--list-models` in this environment.
+
+### Next steps / blockers
+- Commit when asked. Do not push unless asked.
+- Stream local CLI replies live instead of waiting for the full answer.
+
+---
+
+## [2026-12-26] — Remove Plans, Recurring, Knowledge, and Insights from the app UI
+
+**Status:** Done
+**Agent:** Cursor Grok 4.7
+**Branch:** `main`
+
+### What was done
+- Removed Plans, Recurring, Knowledge, and Insights from the project sidebar.
+- Deleted those four project pages and their UI components.
+- Removed leftover links: task plan link, chat review links, agent-review Remember, and the Usage page Insights tab.
+- Direct URLs for the four pages now 404.
+
+### Files changed
+- `apps/desktop-ui/components/layout/sidebar.tsx` — drop the four project nav items and badges
+- `apps/desktop-ui/app/(app)/projects/{plans,schedules,knowledge,insights}/page.tsx` — deleted
+- `apps/desktop-ui/components/{plans,schedules,knowledge,insights}/` — deleted
+- `apps/desktop-ui/components/task-detail-view.tsx` — remove plan link
+- `apps/desktop-ui/components/chat/tool-call-card.tsx` — remove plan and knowledge review links
+- `apps/desktop-ui/components/review/agent-review.tsx` — remove Remember / knowledge form
+- `apps/desktop-ui/app/(app)/usage/page.tsx` — Usage only, no Insights tab
+- `apps/desktop-ui/lib/api/errors.ts` — knowledge proposal hint no longer points at the removed page
+
+### Verification
+- `pnpm --filter @openlinear/desktop-ui typecheck` passed
+- Targeted desktop-ui tests: 321 passed
+- Browser: heytutor project sidebar shows Board, Issues, Teams, Settings only; Usage has no Insights tab; `/projects/plans`, `/schedules`, `/knowledge`, `/insights` return 404
+
+### Issues encountered
+- API, MCP, and database support for these features is still in place.
+
+### Next steps / blockers
+- Commit when asked. Do not push unless asked.
+- Remove the API/MCP/database pieces too if those features should leave the product entirely.
+
+---
+
+## [2026-12-26] — T3-style Home Chat model picker
+
+**Status:** Done
+**Agent:** Cursor Grok 4.7
+**Branch:** `main`
+
+### What was done
+- Rebuilt the Home Chat model picker as a two-pane popover: search, provider icons, ⌘1–⌘8 ranks, selected check, Effort, Context, Standard/Fast, and Read only.
+- Exposed Codex/Claude/Grok effort, context, and Fast metadata from the local CLIs and caches.
+- Persisted effort, context window, and Fast with the selected model, and passed them through chat send to Codex `--effort` / `--service-tier` / context, Claude `--effort`, and Grok `--effort`.
+
+### Files changed
+- `apps/desktop-ui/components/chat/chat-model-picker.tsx` — T3-style two-pane picker
+- `apps/desktop-ui/lib/api/providers.ts` — model capabilities and selection extras
+- `apps/sidecar/src/providers/models.ts` — parse effort, context, and Fast from model catalogs
+- `apps/sidecar/src/providers/chat.ts` — pass effort, Fast, and context into CLI argv
+- `apps/api/src/schemas/chat.ts`, `apps/api/src/routes/chat.ts`, `apps/api/src/services/chat.ts`, `apps/api/src/services/chat-local-provider.ts` — forward picker extras on local chat turns
+
+### Verification
+- Typecheck: desktop-ui, sidecar, and API passed
+- Sidecar provider tests passed; desktop-ui unit tests 1186 passed; API tests 972 passed
+- Browser: opened the picker, selected GPT-6.3-Astra, set Extra High, 872K, and Fast, searched for grok, and confirmed the selection persisted
+- Send reached Codex with the selected model; Codex returned its usage-limit error
+
+### Issues encountered
+- Codex ChatGPT usage limit blocked a successful reply during verification
+- Full sidecar suite still has 2 sandbox corpus failures from the local Xcode license / OpenCode sandbox start, unrelated to this picker
+
+### Next steps / blockers
+- Commit when asked. Do not push unless asked.
+
+---
+
+## [2026-12-26] — Hide the Home Chat recent-chats scrollbar
+
+**Status:** Done
+**Agent:** Cursor Grok 4.7
+**Branch:** `main`
+
+### What was done
+- The recent chats strip used `overflow-x-auto` with a `scrollbar-none` class that this Tailwind 3 setup does not define.
+- Global thin scrollbar styles then painted a horizontal bar under the chips.
+- Hid that overflow scrollbar while keeping the row scrollable.
+
+### Files changed
+- `apps/desktop-ui/components/chat/chat-session-strip.tsx` — hide the horizontal scrollbar on the recent chats row
+
+### Verification
+- `pnpm --filter @openlinear/desktop-ui typecheck` passed
+- Browser: Home Chat recent chats row no longer shows a scrollbar; chips still overflow and View all chats still expands the list
+
+### Next steps / blockers
+- Commit when asked. Do not push unless asked.
+
+---
+
+## [2026-12-26] — Sharpen the OpenAI mark in the chat model picker
+
+**Status:** Done
+**Agent:** Cursor Grok 4.7
+**Branch:** `main`
+
+### What was done
+- The picker drew the OpenAI mark as a 16px image at 90% opacity, which collapsed the knot into a blur.
+- Rendered the mark inline at 20px and full contrast so the loops stay readable.
+
+### Files changed
+- `apps/desktop-ui/components/chat/chat-model-picker.tsx` — inline OpenAI mark at 20px
+
+### Verification
+- `pnpm --filter @openlinear/desktop-ui typecheck` passed
+- Browser: GPT model rows show a clearer OpenAI knot in the picker
+
+### Next steps / blockers
+- Commit when asked. Do not push unless asked.
+
+---
+
+## [2026-12-26] — Split the chat model picker into providers, models, and reasoning
+
+**Status:** Done
+**Agent:** Cursor Grok 4.7
+**Branch:** `main`
+
+### What was done
+- Rebuilt the Home Chat model picker so providers sit on the left and that provider's models sit on the right.
+- Moved reasoning to a slider along the bottom of the picker.
+- Kept search, favorites, Standard/Fast, context, and Read only.
+
+### Files changed
+- `apps/desktop-ui/components/chat/chat-model-picker.tsx` — providers left, models right, reasoning slider at the bottom
+
+### Verification
+- `pnpm --filter @openlinear/desktop-ui typecheck` passed
+- Chat composer unit tests: 6 passed
+- Browser: opened the picker, switched from Codex to Claude, selected Claude Opus 5.6, and moved the reasoning slider to High
+
+### Next steps / blockers
+- Commit when asked. Do not push unless asked.
+
+---
+
+## [2026-12-26] — Accurate provider logos and theme picker background
+
+**Status:** Done
+**Agent:** Cursor Grok 4.7
+**Branch:** `main`
+
+### What was done
+- Replaced the chat model picker placeholder marks with the real Codex, Claude, Cursor, Grok, and OpenCode logos.
+- Moved the picker and context menu off the near-black popover surface onto the same raised theme background as the composer.
+
+### Files changed
+- `apps/desktop-ui/components/chat/chat-model-picker.tsx` — accurate provider marks; picker and context menu use `bg-linear-bg-secondary`
+
+### Verification
+- `pnpm --filter @openlinear/desktop-ui typecheck` passed
+- Chat composer tests: 6 passed; design-token tests: 19 passed
+- Browser: opened the picker, confirmed each provider mark, and measured the picker and context menu at the composer background `rgb(20, 20, 20)`
+
+### Next steps / blockers
+- Commit when asked. Do not push unless asked.
+
+---
+
+## [2026-12-26] — Plan: Home Chat CRUD and workspace control on local models
+
+**Status:** Done (plan only; no code)
+**Agent:** Cursor Grok 4.7
+**Branch:** `main`
+
+### What was done
+- Traced the Home Chat reply that refused to create tasks. Selecting a local CLI model (Codex, Claude, Cursor, Grok, OpenCode) bypasses the tool loop and sends a text-only prompt plus a 40-issue project dump.
+- Confirmed the hosted Fireworks path already has ~40 chat tools (`create_issue`, `update_issue`, archive, projects, teams, labels, plans, knowledge). Local-provider turns never call them.
+- Wrote a phased plan: wire local models into the existing `dispatchTool` loop first, then fill CRUD gaps, then execution and the rest of the product.
+
+### Files changed
+- `ISSUES.md` — this log entry
+
+### Issues encountered
+- Local provider chat has no automated tests today.
+- CLI models do not share OpenAI function-calling, so the plan uses a parsed JSON tool protocol (or native CLI tools where they exist) and keeps `dispatchTool` as the only write path.
+
+### Next steps / blockers
+- Implement Phase 1 when asked: local-provider turns must call `create_issue` and the rest of the existing catalogue.
+- Do not commit unless asked.
+
+---
+
+## [2026-12-26] — Narrow Home Chat plan to CRUD only
+
+**Status:** Done (plan only; no code)
+**Agent:** Cursor Grok 4.7
+**Branch:** `main`
+
+### What was done
+- Cut runs, repos, schedules, and integrations out of the Home Chat control plan.
+- Restated the plan as: local models use the existing chat tool catalogue so Home Chat can create tasks and do CRUD.
+
+### Files changed
+- `ISSUES.md` — this log entry
+
+### Issues encountered
+- None.
+
+### Next steps / blockers
+- Implement the narrowed plan when asked.
+- Do not commit unless asked.
+
+---
+
+## [2026-12-26] — Remove Home Chat model picker Read only label
+
+**Status:** Done
+**Agent:** Cursor Grok 4.7
+**Branch:** `main`
+
+### What was done
+- Removed the blanket lock and "Read only" footer from the Home Chat model picker now that local models can create and update tasks through chat tools.
+- Left picker layout, logos, Standard/Fast, context, and the reasoning slider unchanged.
+- Searched desktop-ui for other picker or local-provider "Read only" copy; none remained. Composer tests do not assert that label.
+
+### Files changed
+- `apps/desktop-ui/components/chat/chat-model-picker.tsx` — drop the lock icon and Read only label from the picker footer
+
+### Verification
+- `pnpm --filter @openlinear/desktop-ui typecheck` passed
+- `apps/desktop-ui/components/chat/chat-composer.test.mjs`: 6 passed
+- Browser: opened the picker on the running desktop UI; the Read only label is gone. The automation browser could not load sidecar models (`Failed to fetch`), so the model list itself was not exercised there.
+
+### Issues encountered
+- Sidecar provider fetch from the Cursor browser failed, so the picker showed a load error after opening. The footer still had Standard/Fast and no Read only label.
+
+### Next steps / blockers
+- Recheck the picker with a loaded model list after API/sidecar CRUD work lands.
+- Do not commit unless asked.
+
+---
+
+## [2026-12-26] — Sidecar JSON tool protocol for local Home Chat
+
+**Status:** Done
+**Agent:** Cursor Grok 4.7
+**Branch:** `main`
+
+### What was done
+- Taught `POST /api/providers/chat` a JSON tool protocol so the API can run the existing Home Chat tool loop against local CLIs.
+- The sidecar still never executes tools. CLI processes stay in a temp empty cwd with no API token, and each driver now gets the strongest read-only / no-tools flags that CLI supports.
+- Old chat bodies (messages + optional context) still work and still stream prose.
+
+### Files changed
+- `apps/sidecar/src/providers/tool-protocol.ts` — parse tools, messages, and CLI stdout tool JSON
+- `apps/sidecar/src/providers/tool-protocol.test.ts` — parse success, malformed JSON, and tool-spec checks
+- `apps/sidecar/src/providers/chat.ts` — tool prompt, sandboxed argv, hold tool JSON instead of streaming it
+- `apps/sidecar/src/providers/chat.test.ts` — prompt, sandbox argv, and message parsing
+- `apps/sidecar/src/routes/providers.ts` — accept tools / tool messages and emit `tool_calls` or `MALFORMED_TOOL_CALL`
+
+### Verification
+- `pnpm --filter @openlinear/sidecar typecheck` passed
+- Sidecar tests: `chat.test.ts`, `tool-protocol.test.ts`, `providers.test.ts` — 16 passed
+
+### Issues encountered
+- OpenCode `run` has no read-only or no-tools flag. Chat still uses a temp empty cwd and does not pass `--auto`. The built-in `plan` agent still allows shell, so it was not used.
+- Grok `--sandbox read-only` still allows writes to `~/.grok` and temp dirs. On macOS it does not kernel-block child network.
+- Cursor `--mode ask` is read-only Q&A; the CLI can still inspect the empty temp cwd.
+
+### Next steps / blockers
+- API agent still needs to send tools and consume `tool_calls` SSE events.
+- Do not commit unless asked.
+
+---
+
+## [2026-12-26] — Local Home Chat turns use the tool loop
+
+**Status:** Done
+**Agent:** Cursor Grok 4.7
+**Branch:** `main`
+
+### What was done
+- Removed the local-provider early return that dumped project issues as text and never called `dispatchTool`.
+- Local turns now use a sidecar `ChatLLMClient`, the hosted system prompt, `getOpenAIFunctionSpecs()`, the existing round loop, confirmations, and tool-card SSE.
+- History for local turns is `buildMessages` / `historyToLLM`, including tool rows. Titles still use `localTitle: true`.
+- Malformed tool JSON is not a write. `MALFORMED_TOOL_CALL` retries the model call once with the parse error appended; a second failure ends the turn and executes nothing.
+- Local turns skip hosted `CHAT_LLM` config failures and skip cost metering instead of inventing dollar costs.
+
+### Files changed
+- `apps/api/src/services/chat-local-provider.ts` — sidecar ChatLLMClient, message/tool mapping, test injection hook
+- `apps/api/src/services/chat.ts` — local turns enter the existing tool loop
+- `apps/api/src/services/chat-budget.ts` — skip unknown-cost blocking for local CLI turns
+- `apps/api/src/routes/chat.ts` — pass skipCostMetering on local admission
+- `apps/api/src/__tests__/chat.local-provider.test.ts` — create, bulk-create, update, archive confirmation, permission, malformed JSON
+
+### Verification
+- `pnpm --filter @openlinear/api typecheck` passed
+- `TEST_DATABASE_URL=postgresql://openlinear:openlinear@localhost:5432/openlinear_test pnpm --filter @openlinear/api test` — 89 files, 984 passed, 3 skipped
+
+### Issues encountered
+- None.
+
+### Next steps / blockers
+- Do not commit unless asked. Desktop UI still needs to drop any leftover read-only assumptions if they remain.
+
+---
+
+## [2026-12-26] — Detect Homebrew GitHub CLI from the desktop app and keep Home on chat
+
+**Status:** Done
+**Agent:** Cursor Grok 4.7
+**Branch:** `main`
+
+### What was done
+- The packaged desktop app was launching with the macOS GUI PATH (`/usr/bin:/bin:/usr/sbin:/sbin`), so `gh` in `/opt/homebrew/bin` was invisible even though GitHub CLI was installed and logged in as `kaizen403`.
+- GitHub CLI lookup now searches Homebrew and `~/.local/bin` as well as PATH. The desktop sidecar also prepends those dirs before it starts.
+- Home stays the chat page. The old packaged window was showing the project dashboard; the current app was relaunched against the chat Home.
+
+### Files changed
+- `apps/api/src/services/github-cli.ts` — resolve `gh` outside the GUI PATH
+- `apps/api/src/services/github-cli.test.ts` — GUI PATH lookup
+- `apps/desktop/src-tauri/src/sidecar.rs` — prepend Homebrew and user-local bin dirs to sidecar PATH
+
+### Verification
+- `pnpm --filter @openlinear/api typecheck` passed
+- `pnpm --filter @openlinear/desktop-ui typecheck` passed
+- `github-cli.test.ts` passed
+- `cargo test test_gui_path_includes_homebrew_for_github_cli` passed
+- With PATH=`/usr/bin:/bin:/usr/sbin:/sbin`, `gh` resolved to `/opt/homebrew/bin/gh` and authenticated as `kaizen403`
+- `/api/projects/detect` returned 129 GitHub repos
+- `TEST_DATABASE_URL=postgresql://openlinear:openlinear@localhost:5432/openlinear_test pnpm --filter @openlinear/api test` exited 0
+- Browser and desktop: Home is the chat composer; Inbox then Home returns to chat; the project picker listed `kaizen403` GitHub repos
+
+### Issues encountered
+- The window the user opened was an older packaged OpenLinear.app with the project dashboard Home. That process was stopped and the current desktop app was relaunched.
+
+### Next steps / blockers
+- Do not commit unless asked.
+
+---
+
+## [2026-12-26] — Chat usage grouped by detected provider
+
+**Status:** Done
+**Agent:** Cursor Grok 4.7
+**Branch:** `main`
+
+### What was done
+- Local Home Chat turns now write `model_usage` rows keyed by the detected provider instance (`codex`, `opencode`, `grok`, …) and the selected model. Cost stays unknown; no hosted price is invented.
+- The chat Usage popover groups the last 30 days by provider, lists every enabled detected provider (including zero-call rows), and still shows hosted providers such as Fireworks when they have calls.
+- Hosted chat budgets ignore local CLI provider rows so subscription usage does not count against workspace spend caps.
+
+### Files changed
+- `apps/api/src/services/chat.ts` — meter local turns; skip hosted pricing and budget consume
+- `apps/api/src/services/chat-local-provider.ts` — record the sidecar instance id as the provider
+- `apps/api/src/services/chat-budget.ts` — exclude local CLI providers from monthly spend
+- `apps/desktop-ui/components/chat/chat-usage-view.tsx` — provider table in the Usage popover
+- `apps/desktop-ui/components/chat/usage-format.ts` — group usage rows by provider
+- `apps/api/src/__tests__/chat.local-provider.test.ts`, `chat.budget.test.ts`, `apps/desktop-ui/components/chat/chat-contract.test.mjs`
+
+### Verification
+- `pnpm --filter @openlinear/api typecheck` and `pnpm --filter @openlinear/desktop-ui typecheck` passed
+- `TEST_DATABASE_URL=postgresql://openlinear:openlinear@localhost:5432/openlinear_test pnpm --filter @openlinear/api test` — 90 files, 987 passed, 3 skipped
+- `apps/desktop-ui/components/chat/chat-contract.test.mjs` — 12 passed
+- Browser: Usage popover listed Codex, OpenCode, Claude, Cursor, Grok, and Fireworks with call counts
+
+### Issues encountered
+- Local CLIs still do not report token counts, so the table shows calls with tokens as n/a and cost unknown.
+
+### Next steps / blockers
+- Do not commit unless asked.
+
+---
+
+## [2026-12-26] — Verify Home Chat CRUD on a local model
+
+**Status:** Done
+**Agent:** Cursor Grok 4.7
+**Branch:** `main`
+
+### What was done
+- Finished live Home Chat verification for local-model CRUD on project `ai_video_editor`.
+- Codex `GPT-6.2-Sol` created AIVI-1, AIVI-2, and AIVI-3 through a Bulk Create Issues tool card. The Issues list showed all three.
+- The same chat moved AIVI-1 to In progress through an Update Issue tool card.
+- Archive required confirmation. The Confirm button first failed because it omitted the selected local model and the turn fell back to hosted chat. Confirm now reuses the composer model. After that fix, Confirm archived AIVI-2. Typed `CONFIRM-…` archived AIVI-3. Both issues appear on Archived.
+- Grok could not be used for the live check: PATH `grok` is Grok Build 2.0.25 and reports not signed in. The logged-in CLI is `~/.grok/bin/grok` 1.0.46, and its `--sandbox read-only` profile fails on this Mac because `/var/run/docker.sock` is a symlink.
+
+### Files changed
+- `apps/desktop-ui/hooks/use-chat-stream.tsx` — Confirm sends the selected local model
+- `apps/desktop-ui/components/chat/chat-panel.tsx` — pass the composer model into the chat stream
+- `apps/desktop-ui/components/brainstorm/brainstorm-drawer.tsx` — same model pass-through
+- `apps/desktop-ui/hooks/use-chat-stream.safety.test.mjs` — Confirm forwards the local model
+
+### Verification
+- `pnpm --filter @openlinear/desktop-ui typecheck` passed
+- Chat stream unit tests: 49 passed
+- Browser: create, update, typed archive confirmation, and Confirm-button archive all succeeded with Codex
+
+### Issues encountered
+- Grok Home Chat still cannot complete a live turn until the signed-in Grok CLI is the binary the sidecar launches, and until that CLI can apply the read-only sandbox on this machine.
+
+### Next steps / blockers
+- Do not commit unless asked.
+- Point sidecar Grok at the signed-in CLI and fix the read-only sandbox if Grok itself must pass the original done-when.
+
+---
+
+## [2026-12-26] — Board cards match Jira card layout
+
+**Status:** Done
+**Agent:** Cursor Grok 4.7
+**Branch:** `main`
+
+### What was done
+- Restyled board task cards so the resting layout matches a Jira board card: title on top, then a footer with the work-type icon and issue key on the left, and priority plus assignee on the right.
+- Move, Execute, and Archive stay available on hover and keyboard focus, placed in the top-right so they do not cover the Jira-style footer. Cancel still shows on a running card.
+
+### Files changed
+- `apps/desktop-ui/components/board/task-card.tsx` — Jira-style footer and hover actions
+
+### Verification
+- `pnpm --filter @openlinear/desktop-ui typecheck` passed
+- `components/board/task-card.test.mjs` and `task-card-cancel.test.mjs`: 4 passed
+- Browser: `ai_video_editor` board cards show AIVI-5 / AIVI-1 / AIVI-4 with key, priority, and avatar. Hovering AIVI-5 shows Move and Archive without hiding the footer. Clicking the card still opens AIVI-5.
+
+### Issues encountered
+- None
+
+### Next steps / blockers
+- Do not commit unless asked.
+
+---
+
+## [2026-12-26] — Show readable Home Chat errors for the selected local model
+
+**Status:** Done
+**Agent:** Cursor Grok 4.7
+**Branch:** `main`
+
+### What was done
+- Home Chat had shown GPT-6.2-Sol in the composer while the failed turn actually ran OpenCode `deepseek-v4.1-flash-free`. The CLI usage-limit text was forwarded with ANSI colour codes.
+- Sidecar now strips CLI colour codes and classifies usage-limit, unsigned-in, missing-CLI, and generic local-provider failures. The API keeps those codes, and the UI maps them to readable copy.
+- Empty and filled composers now share one model selection. Send requires a selected local model. Fallback model choice prefers Codex over OpenCode free models.
+- Live check: GPT-6.2-Sol replied `hello from the selected model`. OpenCode `deepseek-v4.1-flash-free` then failed with `This model hit its usage limit.` The original failed chat now reloads as `The selected model could not finish this reply.`
+
+### Files changed
+- `apps/sidecar/src/providers/chat.ts` — strip ANSI, classify local provider chat errors
+- `apps/sidecar/src/routes/providers.ts` — include classified error codes on the chat SSE
+- `apps/sidecar/src/providers/chat.test.ts` — ANSI strip and usage-limit classification
+- `apps/api/src/services/chat-local-provider.ts` — strip leftover colour codes and keep usage-limit retryable
+- `apps/api/src/__tests__/chat.local-provider.test.ts` — usage-limit SSE coverage
+- `apps/desktop-ui/lib/api/errors.ts` — mapped copy for local provider failures
+- `apps/desktop-ui/hooks/chat-stream-state.ts` — strip leftover CLI colour codes from unmapped errors
+- `apps/desktop-ui/lib/api/providers.ts` — fallback prefers Codex, then non-free OpenCode models
+- `apps/desktop-ui/components/chat/chat-panel.tsx` — one shared model picker; send requires a model
+- `apps/desktop-ui/components/chat/chat-composer.tsx` — accept the shared picker
+
+### Verification
+- `pnpm --filter @openlinear/sidecar typecheck`, `pnpm --filter @openlinear/api typecheck`, and `pnpm --filter @openlinear/desktop-ui typecheck` passed
+- Sidecar chat tests: 12 passed. API local-provider tests: 14 passed. Desktop UI chat tests: 51 passed
+- Browser and desktop Home: GPT-6.2-Sol selected; live OpenCode free-model failure showed readable usage-limit copy; Inbox then Home still opened chat-only Home
+
+### Issues encountered
+- Reloaded copies of the original failed turns keep the generic local-provider code, because those rows were stored before the usage-limit code existed.
+
+### Next steps / blockers
+- Do not commit unless asked.
+
+---
+
+## [2026-12-26] — Board model picker matches Home Chat
+
+**Status:** Done
+**Agent:** Cursor Grok 4.7
+**Branch:** `main`
+
+### What was done
+- Replaced the board toolbar's OpenCode-only model dropdown with the same provider picker used in Home Chat.
+- The board MODEL cell now lists detected providers (Codex, Claude, Cursor, Grok, OpenCode), with search, favorites, reasoning, Standard/Fast, and context.
+- The board and chat share the same default model selection. Choosing an OpenCode model still writes that model into the OpenCode config used by task runs.
+
+### Files changed
+- `apps/desktop-ui/components/board/model-selector.tsx` — use `ChatModelPicker` and the shared provider selection
+- `apps/desktop-ui/components/chat/chat-model-picker.tsx` — optional side, align, and trigger class for the board toolbar
+
+### Verification
+- `pnpm --filter @openlinear/desktop-ui typecheck` passed
+- Browser: board MODEL showed GPT-6.2-Sol; the picker listed Codex through OpenCode; search found iceman-free; selecting it updated the board label; restored GPT-6.2-Sol; Home Chat picker still opened with the same providers
+
+### Issues encountered
+- None
+
+### Next steps / blockers
+- Do not commit unless asked.
+
+---
+
+## [2026-12-26] — Allow OpenCode sandbox egress so task runs can start
+
+**Status:** Done
+**Agent:** Cursor Grok 4.7
+**Branch:** `main`
+
+### What was done
+- Task runs were failing immediately with `OpenLinear sandbox blocked opencode.ai:443 (not-allowlisted)`. The attempt allowlist only included package registries because OpenCode Zen (`opencode/big-pickle`) has no `auth.json` entry and the sidecar config has no `provider` block.
+- OpenCode task sandboxes now always allow `opencode.ai` and `*.opencode.ai`, and they also allow hosts for the selected model's provider.
+
+### Files changed
+- `apps/sidecar/src/sandbox/egress-allowlist.ts` — OpenCode hosts include subdomains; helpers read provider ids from `model` / `small_model`
+- `apps/sidecar/src/sandbox/opencode-attempts.ts` — include the OpenCode provider and selected-model providers in the attempt allowlist
+- `apps/sidecar/src/sandbox/sandbox.unit.test.ts` — cover Zen allowlisting with an empty credential store
+
+### Verification
+- `pnpm --filter @openlinear/sidecar typecheck` passed
+- `apps/sidecar/src/sandbox/sandbox.unit.test.ts` — 38 passed
+- Live execute of AIVI-5: sandbox allowlist included `opencode.ai` and `*.opencode.ai`; the run stayed `running` with agent thinking and bash tools, past the previous immediate sandbox failure
+
+### Issues encountered
+- `sandbox.corpus.test.ts` OpenCode smoke still times out on this machine because `~/.opencode/bin/opencode` now prints `server listening on …` while the launcher still waits for `opencode server listening`. Live sidecar uses the bundled binary, which still prints the old line.
+- Full sidecar suite also hit `/usr/bin/git` Xcode license noise in one corpus git probe.
+
+### Next steps / blockers
+- Do not commit unless asked.
+- Teach the OpenCode launcher to accept the newer `server listening on` line if the bundled binary is updated.
+
+---
+
+## [2026-12-26] — Plan T3 provider parity
+
+**Status:** Planned
+**Agent:** Cursor Grok 4.7
+**Branch:** `main`
+
+### What was done
+- Mapped current T3 Code providers and how each one lists models.
+- Wrote an execution plan for adding the missing providers, logos, and model discovery across Settings, Home Chat, and the board picker. No code changed.
+
+### Files changed
+- None
+
+### Issues encountered
+- T3 now labels the Cursor SDK provider as Grok Build and retired the separate Grok CLI provider. OpenLinear still has both Cursor and the Grok CLI.
+
+### Next steps / blockers
+- Wait for approval, then implement in the planned phases.
+- Do not commit unless asked.
+
+---
+
+## [2026-12-26] — Auto-name Home Chat sessions with OpenCode free models
+
+**Status:** Done
+**Agent:** Cursor Grok 4.7
+**Branch:** `main`
+
+### What was done
+- Home Chat titles stayed `New chat` after failed first turns, and successful local turns only copied the first user message.
+- After the first local turn, OpenLinear now asks an OpenCode `*-free` model for a short title. If every free model fails, it falls back to a trimmed user message.
+- Opening the chat list also names leftover `New chat` sessions that already have messages.
+- Live check: existing chats became names such as `Create two documentation improvement issues`. A new `iceman-free` chat was titled `List open issue keys`.
+
+### Files changed
+- `apps/api/src/services/chat-title.ts` — list OpenCode free models and generate a chat title
+- `apps/api/src/services/chat.ts` — title local turns with OpenCode, including failed first turns
+- `apps/api/src/routes/chat.ts` — pass the bearer token and backfill untitled sessions on list
+- `apps/api/src/__tests__/chat.local-provider.test.ts` — wait for titles and cover OpenCode title generation
+- `apps/api/src/__tests__/chat.title.test.ts` — free-model detection and title parsing
+- `apps/desktop-ui/components/chat/chat-panel.tsx` — refresh the session strip after a turn so the new title appears
+
+### Verification
+- `pnpm --filter @openlinear/api typecheck` and `pnpm --filter @openlinear/desktop-ui typecheck` passed
+- `TEST_DATABASE_URL=postgresql://openlinear:openlinear@localhost:5432/openlinear_test pnpm --filter @openlinear/api test` — 91 files, 991 passed, 3 skipped
+- Browser and desktop Home: session strip showed generated titles; Inbox then Home still opened chat-only Home
+
+### Issues encountered
+- A full API suite run once failed five webhook tests, then those files passed on retry and the next full suite passed.
+
+### Next steps / blockers
+- Do not commit unless asked.
+
+---
+
+## [2026-12-26] — Name the desktop app OpenLinear and push the latest code
+
+**Status:** Done
+**Agent:** Cursor Grok 4.7
+**Branch:** `main`
+
+### What was done
+- The Dock and process list were showing `openlinear-desktop` because `tauri dev` launched the Cargo binary of that name. The user-facing app name is now `OpenLinear`.
+- Set the Tauri main binary name, macOS bundle display name, and Cargo binary name to `OpenLinear`.
+- Updated the Linux installer and desktop build smoke test to look for the new binary, with a fallback to the old `openlinear-desktop` name.
+- Reviewed the working tree, left local `.env`, generated Next env files, a stray chat settings dump, and an unused 298MB bundled Postgres tree out of the commit.
+- Committed the latest desktop, API, sidecar, icon, and docs work and pushed `main` to GitHub.
+
+### Files changed
+- `apps/desktop/src-tauri/Cargo.toml` — binary name `OpenLinear`
+- `apps/desktop/src-tauri/tauri.conf.json` — `mainBinaryName` `OpenLinear`
+- `apps/desktop/src-tauri/Info.plist` — `CFBundleDisplayName` and `CFBundleName`
+- `install.sh` — Linux launcher prefers the `OpenLinear` binary
+- `scripts/build-and-test-desktop.sh` — smoke-test the renamed release binary
+- Latest uncommitted desktop, API, sidecar, icon, and docs work
+
+### Verification
+- `pnpm --filter @openlinear/api typecheck`, `pnpm --filter @openlinear/desktop-ui typecheck`, and `pnpm --filter @openlinear/sidecar typecheck` passed
+- `cargo check --manifest-path apps/desktop/src-tauri/Cargo.toml` passed
+- `TEST_DATABASE_URL=postgresql://openlinear:openlinear@localhost:5432/openlinear_test pnpm --filter @openlinear/api test` — 91 files, 991 passed, 3 skipped
+- Running app process and window title are `OpenLinear`
+
+### Issues encountered
+- `apps/desktop/src-tauri/resources/postgres` is a 298MB untracked tree with 55MB dylibs and is not referenced by the app, so it was not pushed.
+
+### Next steps / blockers
+- GitHub default branch is still `dev`; this push went to `main`.
+

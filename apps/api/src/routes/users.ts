@@ -154,18 +154,10 @@ router.get('/me/scm-token', requireAuth, async (req: AuthRequest, res: Response)
     ));
     return;
   }
-  const user = await prisma.user.findUnique({
-    where: { id: req.userId! },
-    select: { accessToken: true },
-  });
-  if (!user?.accessToken) {
-    res.status(404).json({ error: 'GitHub is not linked', code: 'GITHUB_NOT_LINKED' });
-    return;
-  }
-  const { decryptUserAccessToken } = await import('../services/github');
-  const token = decryptUserAccessToken(user.accessToken);
+  const { getGhAuthToken } = await import('../services/github-cli');
+  const token = await getGhAuthToken();
   if (!token) {
-    res.status(500).json({ error: 'Stored GitHub token could not be decrypted', code: 'GITHUB_TOKEN_DECRYPT_FAILED' });
+    res.status(404).json({ error: 'GitHub CLI is not authenticated', code: 'GITHUB_NOT_LINKED' });
     return;
   }
   res.json({ token });

@@ -2476,6 +2476,8 @@ name = "openlinear-desktop"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "objc2-app-kit",
+ "objc2-quartz-core",
  "rfd",
  "serde",
  "serde_json",

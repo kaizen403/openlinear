@@ -17,7 +17,7 @@ API_URL="https://api.github.com/repos/${REPO}/releases/latest"
 RELEASES_URL="https://github.com/${REPO}/releases/latest"
 INSTALL_DIR="${HOME}/.openlinear"
 LINUX_BUNDLE_DIR="${INSTALL_DIR}/openlinear-linux-x64"
-LINUX_BINARY_PATH="${LINUX_BUNDLE_DIR}/openlinear-desktop"
+LINUX_BINARY_PATH="${LINUX_BUNDLE_DIR}/OpenLinear"
 LEGACY_LINUX_APPIMAGE_PATH="${INSTALL_DIR}/openlinear.AppImage"
 BIN_DIR="${HOME}/.local/bin"
 BIN_PATH="${BIN_DIR}/openlinear"
@@ -102,10 +102,13 @@ write_linux_launcher() {
 #!/usr/bin/env bash
 set -euo pipefail
 
-OPENLINEAR_BIN="${HOME}/.openlinear/openlinear-linux-x64/openlinear-desktop"
+OPENLINEAR_BIN="${HOME}/.openlinear/openlinear-linux-x64/OpenLinear"
+if [ ! -x "$OPENLINEAR_BIN" ]; then
+  OPENLINEAR_BIN="${HOME}/.openlinear/openlinear-linux-x64/openlinear-desktop"
+fi
 
 if [ ! -x "$OPENLINEAR_BIN" ]; then
-  echo "OpenLinear desktop binary not found at $OPENLINEAR_BIN" >&2
+  echo "OpenLinear desktop binary not found at ${HOME}/.openlinear/openlinear-linux-x64/OpenLinear" >&2
   echo "Reinstall with: curl -fsSL https://rixie.in/api/install | bash" >&2
   exit 1
 fi
@@ -258,6 +261,9 @@ if [ "$INSTALL_MODE" = "linux-portable" ]; then
 
     rm -rf "$LINUX_BUNDLE_DIR" "$LEGACY_LINUX_APPIMAGE_PATH"
     mv "$EXTRACTED_BUNDLE" "$LINUX_BUNDLE_DIR"
+    if [ ! -x "$LINUX_BINARY_PATH" ] && [ -f "${LINUX_BUNDLE_DIR}/openlinear-desktop" ]; then
+        LINUX_BINARY_PATH="${LINUX_BUNDLE_DIR}/openlinear-desktop"
+    fi
     chmod +x "$LINUX_BINARY_PATH" "$LINUX_BUNDLE_DIR/openlinear-sidecar"
     if [ -f "$LINUX_BUNDLE_DIR/opencode-x86_64-unknown-linux-gnu" ]; then
         chmod +x "$LINUX_BUNDLE_DIR/opencode-x86_64-unknown-linux-gnu"

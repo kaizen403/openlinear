@@ -10,8 +10,8 @@ export const userSelect = { id: true, username: true, email: true, avatarUrl: tr
  * response body. Adding a sensitive column to `User` must never silently widen a
  * response, so new fields have to be added here deliberately.
  *
- * `accessToken` is selected only so `githubLinked` can be derived; it is
- * stripped before serialization by `toCurrentUser`.
+ * `accessToken` is selected only so it can be stripped; `githubLinked` is
+ * derived from the GitHub CLI at request time.
  */
 export const currentUserSelect = {
   id: true,
@@ -31,8 +31,8 @@ type CurrentUserRow = {
   [key: string]: unknown;
 };
 
-/** Strip `accessToken` and expose only the derived `githubLinked` flag. */
-export function toCurrentUser<T extends CurrentUserRow>(user: T) {
-  const { accessToken, ...safe } = user;
-  return { ...safe, githubLinked: Boolean(accessToken) };
+/** Strip `accessToken` and expose the derived `githubLinked` flag. */
+export function toCurrentUser<T extends CurrentUserRow>(user: T, githubLinked = false) {
+  const { accessToken: _accessToken, ...safe } = user;
+  return { ...safe, githubLinked };
 }

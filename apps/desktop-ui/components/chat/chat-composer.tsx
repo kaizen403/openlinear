@@ -5,14 +5,27 @@ import { Loader2, Mic, Paperclip, Send, Square, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { transcribeChatAudio, uploadChatAttachment, type ChatAttachment } from "@/lib/api/chat";
 import { isWhisperHallucination } from "@/lib/audio-utils";
+import { ChatModelPicker, useProviderModelSelection } from "@/components/chat/chat-model-picker";
+import type { ProviderModelSelection, ProviderSnapshot } from "@/lib/api/providers";
+
+export interface ChatComposerModelPicker {
+  providers: ProviderSnapshot[];
+  selection: ProviderModelSelection | null;
+  choose: (selection: ProviderModelSelection) => void | Promise<void>;
+  reload: () => void | Promise<void>;
+  loading: boolean;
+  error: string | null;
+}
 
 interface ChatComposerProps {
-  onSend: (content: string, attachmentIds?: string[]) => void;
+  onSend: (content: string, attachmentIds?: string[], model?: ProviderModelSelection | null) => void;
   onStop?: () => void;
+  onModelChange?: (model: ProviderModelSelection | null) => void;
   isStreaming?: boolean;
   disabled?: boolean;
   placeholder?: string;
   centered?: boolean;
+  modelPicker?: ChatComposerModelPicker;
 }
 
 type VoiceState = "idle" | "recording" | "transcribing";
@@ -48,10 +61,12 @@ function formatFileSize(bytes: number): string {
 export function ChatComposer({
   onSend,
   onStop,
+  onModelChange,
   isStreaming = false,
   disabled = false,
   placeholder = "Ask about this project...",
   centered = false,
+  modelPicker,
 }: ChatComposerProps) {
   const [value, setValue] = useState("");
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
@@ -63,6 +78,11 @@ export function ChatComposer({
     Boolean(navigator.mediaDevices?.getUserMedia) &&
     typeof MediaRecorder !== "undefined"
   );
+  const localPicker = useProviderModelSelection();
+  const { providers, selection, choose, reload, loading, error } = modelPicker ?? localPicker;
+  useEffect(() => {
+    onModelChange?.(selection);
+  }, [onModelChange, selection]);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -108,13 +128,13 @@ export function ChatComposer({
 
   const handleSubmit = useCallback(() => {
     const trimmed = value.trim();
-    if (!trimmed || disabled || isStreaming) return;
+    if (!trimmed || disabled || isStreaming || !selection) return;
     const ids = attachments.length > 0 ? attachments.map((a) => a.id) : undefined;
-    onSend(trimmed, ids);
+    onSend(trimmed, ids, selection);
     setValue("");
     setAttachments([]);
     if (textareaRef.current) textareaRef.current.style.height = "56px";
-  }, [value, disabled, isStreaming, onSend, attachments]);
+  }, [value, disabled, isStreaming, onSend, attachments, selection]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -284,15 +304,26 @@ export function ChatComposer({
           onChange={handleFileSelect}
         />
         <div className="flex items-center justify-between border-t border-linear-border px-3 py-2">
-          <p
-            className={cn(
-              "text-[11px] text-linear-text-tertiary",
-              voiceState === "recording" && "text-danger",
-              voiceError && "text-destructive"
-            )}
-          >
-            {helperText}
-          </p>
+          <div className="flex min-w-0 items-center gap-2">
+            <ChatModelPicker
+              providers={providers}
+              selection={selection}
+              onChoose={(next) => void choose(next)}
+              onOpen={() => void reload()}
+              loading={loading}
+              error={error}
+              disabled={isStreaming}
+            />
+            <p
+              className={cn(
+                "truncate text-[11px] text-linear-text-tertiary",
+                voiceState === "recording" && "text-danger",
+                voiceError && "text-destructive"
+              )}
+            >
+              {helperText}
+            </p>
+          </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -336,7 +367,7 @@ export function ChatComposer({
               <button
                 type="button"
                 onClick={handleSubmit}
-                disabled={!value.trim() || disabled}
+                disabled={!value.trim() || disabled || !selection}
                 className="flex h-7 w-7 items-center justify-center rounded-sm bg-linear-accent text-white hover:bg-linear-accent-hover disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
                 aria-label="Send message"
               >

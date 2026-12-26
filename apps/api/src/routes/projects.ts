@@ -26,18 +26,23 @@ import {
   createProjectBodySchema,
   updateProjectBodySchema,
   listProjectsQuerySchema,
+  detectProjectsQuerySchema,
+  adoptDetectedProjectBodySchema,
   projectAccessBodySchema,
   projectVerificationSettingsBodySchema,
   BulkProjectAccessBody,
   CreateProjectBody,
   UpdateProjectBody,
   ListProjectsQuery,
+  DetectProjectsQuery,
+  AdoptDetectedProjectBody,
   ProjectAccessBody,
   ProjectVerificationSettingsBody,
 } from '../schemas/projects';
 import { prisma } from '@openlinear/db';
 import { getProjectVerificationSettings, updateProjectVerificationSettings } from '../services/execution-verification';
 import { exportFileName, exportProject } from '../services/project-export';
+import { adoptDetectedProject, detectProjects } from '../services/project-detect';
 
 const router: Router = Router();
 
@@ -83,6 +88,33 @@ function buildProjectSelect(fields: string[]) {
 function matchesEtag(req: Request, etag: string): boolean {
   return req.header('if-none-match')?.split(',').map((v) => v.trim()).includes(etag) ?? false;
 }
+
+// ─── GET /detect ─────────────────────────────────────────────────────────────
+
+router.get('/detect', requireAuth, validateQuery(detectProjectsQuerySchema),
+  async (req: AuthRequest & ValidatedRequest<unknown, DetectProjectsQuery>, res: Response) => {
+    const result = await detectProjects({
+      userId: req.userId!,
+      workspaceId: req.validQuery?.workspaceId,
+    });
+    res.json(result);
+  },
+);
+
+router.post('/detect/adopt', requireAuth, validateBody(adoptDetectedProjectBodySchema),
+  async (req: AuthRequest & ValidatedRequest<AdoptDetectedProjectBody>, res: Response) => {
+    const body = req.validBody!;
+    const project = await adoptDetectedProject({
+      userId: req.userId!,
+      workspaceId: body.workspaceId,
+      source: body.source,
+      path: body.path,
+      repoUrl: body.repoUrl,
+      allowLocalPath: req.authSource === 'jwt',
+    });
+    res.status(201).json(project);
+  },
+);
 
 // ─── GET / ───────────────────────────────────────────────────────────────────
 

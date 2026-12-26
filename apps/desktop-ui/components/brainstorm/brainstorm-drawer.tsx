@@ -42,8 +42,8 @@ export function BrainstormDrawer() {
   const { isSidebarOpen, pendingQuery, openSidebar, closeSidebar, consumeQuery } = useChatPanelHandoff()
   const { activeProject } = useProject()
   const { sessions, activeSessionId, setActiveSessionId, createSession } = useChatSessions()
-  const { messages, status, streamingContent, activeToolCalls, send, stop, reset, loadHistory, controls } = useChatStream()
-
+  const [selectedModel, setSelectedModel] = useState<{ instanceId: string; model: string; effort?: string; contextWindow?: number; fast?: boolean } | null>(null)
+  const { messages, status, streamingContent, activeToolCalls, send, stop, reset, loadHistory, controls } = useChatStream({ model: selectedModel })
   const [width, setWidth] = useState(DEFAULT_WIDTH)
   const [dragging, setDragging] = useState(false)
   const [mounted, setMounted] = useState(false)
@@ -137,7 +137,7 @@ export function BrainstormDrawer() {
     } catch {}
   }, [setActiveSessionId, reset, loadHistory])
 
-  const handleSend = useCallback(async (content: string, attachmentIds?: string[]) => {
+  const handleSend = useCallback(async (content: string, attachmentIds?: string[], model?: { instanceId: string; model: string; effort?: string; contextWindow?: number; fast?: boolean } | null) => {
     if (!activeProject) return
     let sessionId = activeSessionId
     if (!sessionId) {
@@ -146,8 +146,9 @@ export function BrainstormDrawer() {
       sessionId = session.id
       setActiveSessionId(sessionId)
     }
-    send(sessionId, content, attachmentIds)
-  }, [activeProject, activeSessionId, createSession, setActiveSessionId, send])
+    const chosen = model ?? selectedModel
+    send(sessionId, content, attachmentIds, chosen ? { model: chosen } : undefined)
+  }, [activeProject, activeSessionId, createSession, selectedModel, setActiveSessionId, send])
 
   const handleNewChat = useCallback(() => {
     setActiveSessionId(null)
@@ -306,6 +307,7 @@ export function BrainstormDrawer() {
             <ChatComposer
               onSend={handleSend}
               onStop={stop}
+              onModelChange={setSelectedModel}
               isStreaming={isStreaming}
               disabled={composerDisabled}
               placeholder={composerPlaceholder}

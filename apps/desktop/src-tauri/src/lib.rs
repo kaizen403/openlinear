@@ -1,4 +1,6 @@
 mod deeplink;
+#[cfg(target_os = "macos")]
+mod macos_window;
 mod opencode;
 mod sidecar;
 
@@ -20,6 +22,9 @@ pub fn run() {
         .plugin(tauri_plugin_store::Builder::default().build())
         .plugin(tauri_plugin_os::init())
         .setup(|app| {
+            #[cfg(target_os = "macos")]
+            macos_window::setup_main_window(app);
+
             deeplink::setup_deep_link_handler(app);
 
             let app_handle = app.handle().clone();
@@ -38,6 +43,8 @@ pub fn run() {
             sidecar::start_api_server,
             sidecar::stop_api_server,
             sidecar::get_api_server_port,
+            #[cfg(target_os = "macos")]
+            macos_window::macos_window_filled,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

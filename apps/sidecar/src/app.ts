@@ -11,6 +11,7 @@ import { createRepoContextRouter } from './routes/repo-context';
 import opencodeRouter from './routes/opencode';
 import batchesRouter from './routes/batches';
 import { createRunnersRouter } from './routes/runners';
+import { createProvidersRouter } from './routes/providers';
 import { createSandboxGrantsRouter } from './routes/sandbox-grants';
 import approvalsRouter from './routes/approvals';
 import reviewsRouter from './routes/reviews';
@@ -154,6 +155,7 @@ export function createSidecarApp(options: { port?: number | (() => number) } = {
   app.use('/api/opencode', opencodeRouter);
   app.use('/api/batches', batchesRouter);
   app.use('/api/runners', createRunnersRouter());
+  app.use('/api/providers', createProvidersRouter());
   app.use('/api/sandbox/grants', createSandboxGrantsRouter());
   app.use('/api/transcribe', transcribeRouter);
   app.use('/api/events', createLocalEventsRouter());

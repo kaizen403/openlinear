@@ -15,12 +15,28 @@ vi.mock('@/lib/audio-utils', () => ({
 }))
 
 vi.mock('lucide-react', () => ({
+  Check: (props) => createElement('svg', { ...props, 'data-testid': 'check' }),
+  ChevronDown: (props) => createElement('svg', { ...props, 'data-testid': 'chevron-down' }),
+  ChevronRight: (props) => createElement('svg', { ...props, 'data-testid': 'chevron-right' }),
   Loader2: (props) => createElement('svg', { ...props, 'data-testid': 'loader2' }),
+  Lock: (props) => createElement('svg', { ...props, 'data-testid': 'lock' }),
   Mic: (props) => createElement('svg', { ...props, 'data-testid': 'mic' }),
   Paperclip: (props) => createElement('svg', { ...props, 'data-testid': 'paperclip' }),
+  Search: (props) => createElement('svg', { ...props, 'data-testid': 'search' }),
   Send: (props) => createElement('svg', { ...props, 'data-testid': 'send' }),
   Square: (props) => createElement('svg', { ...props, 'data-testid': 'square' }),
+  Star: (props) => createElement('svg', { ...props, 'data-testid': 'star' }),
   X: (props) => createElement('svg', { ...props, 'data-testid': 'x' }),
+  Zap: (props) => createElement('svg', { ...props, 'data-testid': 'zap' }),
+}))
+
+vi.mock('@/lib/api/providers', () => ({
+  fetchProviders: vi.fn(async () => ({ providers: [], defaultModelSelection: null, checkedAt: new Date().toISOString() })),
+  resolveModelSelection: () => null,
+  saveProviderModelSelection: vi.fn(),
+  visibleModels: () => [],
+  contextOptionsFor: () => [],
+  selectionForModel: (instanceId, model) => ({ instanceId, model: model.slug }),
 }))
 
 const { ChatComposer } = await import('./chat-composer.tsx')
@@ -37,17 +53,28 @@ describe('ChatComposer', () => {
 
   it('calls onSend with text content on Enter', () => {
     const onSend = vi.fn()
+    const selection = { instanceId: 'codex', model: 'gpt-6.2-sol' }
     const { container } = render(
-      createElement(ChatComposer, { onSend })
+      createElement(ChatComposer, {
+        onSend,
+        modelPicker: {
+          providers: [],
+          selection,
+          choose: vi.fn(),
+          reload: vi.fn(),
+          loading: false,
+          error: null,
+        },
+      })
     )
     const textarea = container.querySelector('textarea')
 
     fireEvent.change(textarea, { target: { value: 'hello' } })
     fireEvent.keyDown(textarea, { key: 'Enter', shiftKey: false })
 
-    // onSend(content, attachmentIds) — no attachments were added, so the
+    // onSend(content, attachmentIds, model) — no attachments were added, so the
     // second argument is undefined.
-    expect(onSend).toHaveBeenCalledWith('hello', undefined)
+    expect(onSend).toHaveBeenCalledWith('hello', undefined, selection)
   })
 
   it('does not call onSend when value is empty', () => {

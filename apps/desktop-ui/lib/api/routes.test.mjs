@@ -13,7 +13,6 @@ vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async () => () => {}) })
 const { resolveApiTarget, SIDECAR_ROUTES } = await import('./routes.ts')
 const client = await import('./client.ts')
 const tokenStore = await import('./token-store.ts')
-const desktopAuth = await import('./desktop-auth.ts')
 
 const modules = {
   agentReviews: await import('./agent-reviews.ts'),
@@ -28,6 +27,7 @@ const modules = {
   repos: await import('./repos.ts'),
   review: await import('./review.ts'),
   runners: await import('./runners.ts'),
+  providers: await import('./providers.ts'),
   sandboxGrants: await import('./sandbox-grants.ts'),
   schedules: await import('./schedules.ts'),
   tasks: await import('./tasks.ts'),
@@ -40,7 +40,6 @@ const CLOUD = 'https://cloud.example.test'
 const WEB_SIDECAR = 'http://127.0.0.1:4199'
 const DESKTOP_SIDECAR_PORT = 4150
 const DESKTOP_SIDECAR = `http://127.0.0.1:${DESKTOP_SIDECAR_PORT}`
-const PENDING_STATE = 'state-0123456789abcdef'
 
 const GENERIC_BODY = {
   items: [],
@@ -52,9 +51,8 @@ const GENERIC_BODY = {
   logs: [],
   repos: [],
   providers: [],
-  github: { enabled: true },
+  local: { enabled: true },
   ticket: 'ol_sse_ticket',
-  authorizeUrl: 'https://github.com/login/oauth/authorize?state=s',
   token: 'access-token',
   refreshToken: 'refresh-token',
   id: 'x',
@@ -80,23 +78,12 @@ const CASES = [
   { name: 'auth.fetchCurrentUser', call: (m) => m.auth.fetchCurrentUser(), method: 'GET', path: '/api/auth/me', target: cloud },
   { name: 'auth.verifyCallbackToken', call: (m) => m.auth.verifyCallbackToken('verify-me'), method: 'GET', path: '/api/auth/me', target: cloud },
   { name: 'auth.fetchAuthProviders', call: (m) => m.auth.fetchAuthProviders(), method: 'GET', path: '/api/auth/providers', target: cloud },
-  { name: 'auth.startDesktopLogin', call: (m) => m.auth.startDesktopLogin(), method: 'POST', path: '/api/auth/desktop/authorize', target: cloud },
-  {
-    name: 'auth.completeDesktopLogin',
-    call: (m) => {
-      desktopAuth.rememberPendingLogin({ state: PENDING_STATE, verifier: 'v'.repeat(43), createdAt: Date.now() })
-      return m.auth.completeDesktopLogin({ kind: 'code', code: 'code-0123456789abcdef', state: PENDING_STATE })
-    },
-    method: 'POST',
-    path: '/api/auth/desktop/token',
-    target: cloud,
-  },
   { name: 'auth.completeTwoFactorLogin', call: (m) => m.auth.completeTwoFactorLogin('temp-token', '123456'), method: 'POST', path: '/api/auth/2fa/validate', target: cloud },
   {
     name: 'auth.startLogin',
     call: (m) => m.auth.startLogin(),
-    method: { web: 'GET', desktop: 'POST' },
-    path: { web: '/api/auth/providers', desktop: '/api/auth/desktop/authorize' },
+    method: 'GET',
+    path: '/api/auth/providers',
     target: cloud,
   },
   { name: 'auth.updateEmail', call: (m) => m.auth.updateEmail('a@example.com'), method: 'PATCH', path: '/api/auth/me', target: cloud },
@@ -146,6 +133,8 @@ const CASES = [
 
   // projects
   { name: 'projects.fetchProjects', call: (m) => m.projects.fetchProjects(), method: 'GET', path: '/api/projects', target: cloud },
+  { name: 'projects.fetchDetectedProjects', call: (m) => m.projects.fetchDetectedProjects('ws1'), method: 'GET', path: '/api/projects/detect?workspaceId=ws1', target: cloud },
+  { name: 'projects.adoptDetectedProject', call: (m) => m.projects.adoptDetectedProject({ source: 'github', repoUrl: 'https://github.com/octo/app' }), method: 'POST', path: '/api/projects/detect/adopt', target: cloud },
   { name: 'projects.createProject', call: (m) => m.projects.createProject({ name: 'p' }), method: 'POST', path: '/api/projects', target: cloud },
   { name: 'projects.updateProject', call: (m) => m.projects.updateProject('p1', { name: 'p' }), method: 'PATCH', path: '/api/projects/p1', target: cloud },
   { name: 'projects.deleteProject', call: (m) => m.projects.deleteProject('p1'), method: 'DELETE', path: '/api/projects/p1', target: cloud },
@@ -199,6 +188,11 @@ const CASES = [
   // Settings → Agents (all local): runner catalogue (FE-02), project trust grants (FE-03)
   { name: 'runners.fetchRunnerCatalogue', call: (m) => m.runners.fetchRunnerCatalogue(), method: 'GET', path: '/api/runners', target: sidecar },
   { name: 'runners.fetchRunnerCatalogue (refresh)', call: (m) => m.runners.fetchRunnerCatalogue({ refresh: true }), method: 'GET', path: '/api/runners?refresh=1', target: sidecar },
+  { name: 'providers.fetchProviders', call: (m) => m.providers.fetchProviders(), method: 'GET', path: '/api/providers', target: sidecar },
+  { name: 'providers.updateProvider', call: (m) => m.providers.updateProvider('codex', { enabled: true }), method: 'PATCH', path: '/api/providers/codex', target: sidecar },
+  { name: 'providers.createProvider', call: (m) => m.providers.createProvider({ driver: 'codex' }), method: 'POST', path: '/api/providers', target: sidecar },
+  { name: 'providers.deleteProvider', call: (m) => m.providers.deleteProvider('codex-extra'), method: 'DELETE', path: '/api/providers/codex-extra', target: sidecar },
+  { name: 'providers.saveProviderModelSelection', call: (m) => m.providers.saveProviderModelSelection({ instanceId: 'codex', model: 'gpt-6.3-astra' }), method: 'PUT', path: '/api/providers/selection', target: sidecar },
   { name: 'sandboxGrants.fetchSandboxGrants', call: (m) => m.sandboxGrants.fetchSandboxGrants(), method: 'GET', path: '/api/sandbox/grants', target: sidecar },
   {
     name: 'sandboxGrants.createSandboxGrant',
@@ -284,10 +278,12 @@ const CASES = [
 /** Exported functions that never make a request. */
 const NOT_REQUESTS = new Set([
   'approvals.expiresIn',
-  'auth.getLoginUrl',
-  'auth.parseDesktopCallbackUrl',
   'opencode.isModelNotConfiguredError',
   'runners.isRunnerId',
+  'providers.visibleModels',
+  'providers.resolveModelSelection',
+  'providers.contextOptionsFor',
+  'providers.selectionForModel',
   'schedules.scheduleBody',
   'schedules.localTimeZone',
   'schedules.describeCadence',
@@ -325,6 +321,10 @@ describe('route table', () => {
     ['/api/transcribe', 'sidecar'],
     ['/api/runners', 'sidecar'],
     ['/api/runners?refresh=1', 'sidecar'],
+    ['/api/providers', 'sidecar'],
+    ['/api/providers/codex', 'sidecar'],
+    ['/api/providers/selection', 'sidecar'],
+    ['/api/providers/chat', 'sidecar'],
     ['/api/sandbox/grants', 'sidecar'],
     ['/api/sandbox/grants/tg_1/revoke', 'sidecar'],
     ['/api/runnersx', 'cloud'],
@@ -365,6 +365,7 @@ describe('route table', () => {
       '/api/opencode/**',
       'POST /api/transcribe',
       'GET /api/runners',
+      '/api/providers/**',
       '/api/sandbox/grants/**',
       'GET /api/approvals',
       'GET|POST /api/tasks/:id/approvals[/:approvalId]',
@@ -411,7 +412,6 @@ describe.each([['web'], ['desktop']])('%s runtime', (runtime) => {
     )
     client.resetSidecarUrlCacheForTests()
     tokenStore.resetTokenStoreForTests()
-    desktopAuth.resetPendingLoginsForTests()
     localStorage.clear()
     tokenStore.setToken('stored-access-token')
     fetchMock = vi.fn(async () => okResponse())

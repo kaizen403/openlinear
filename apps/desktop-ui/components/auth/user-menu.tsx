@@ -1,8 +1,7 @@
 "use client";
 
-import { Github, LogOut } from 'lucide-react';
+import { LogOut } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
-import { GITHUB_OAUTH_UNAVAILABLE_MESSAGE } from '@/lib/api';
 
 export function UserMenu() {
   const { user, isLoading, isAuthenticated, logout } = useAuth();
@@ -14,17 +13,7 @@ export function UserMenu() {
   }
 
   if (!isAuthenticated) {
-    return (
-      <button
-        type="button"
-        disabled
-        title={GITHUB_OAUTH_UNAVAILABLE_MESSAGE}
-        className="flex items-center gap-2 h-9 px-4 rounded-sm bg-linear-bg-tertiary text-sm font-medium opacity-60 cursor-not-allowed"
-      >
-        <Github className="w-4 h-4" />
-        Sign in with GitHub
-      </button>
-    );
+    return null;
   }
 
   return (

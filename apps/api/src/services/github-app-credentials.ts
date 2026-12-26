@@ -2,7 +2,7 @@ import { decryptToken, encryptToken, prisma, Prisma, type ExecutionAttempt } fro
 import { HttpError } from '../errors';
 import { logger } from '../logger';
 import { logAudit } from './audit';
-import { decryptUserAccessToken } from './github';
+import { getGhAuthToken } from './github-cli';
 import {
   getGitCredentialFallbackPolicy,
   getGitHubAppConfig,
@@ -34,10 +34,10 @@ import { assertWorkspaceRole } from './workspaces';
  *    hour; reused for the same attempt+effect while it has more than ten
  *    minutes left, otherwise a fresh one is minted (refresh);
  * 2. otherwise — App not configured, not installed on the repository,
- *    installation suspended or lacking a permission — the initiating user's
- *    OAuth token, ONLY when OPENLINEAR_GIT_CREDENTIAL_FALLBACK allows it
- *    (default `user_oauth`, an owner decision so current users keep working).
- *    Workspace-bound PAT attempts never get the account-wide token.
+ *    installation suspended or lacking a permission — the GitHub CLI token
+ *    on this machine, ONLY when OPENLINEAR_GIT_CREDENTIAL_FALLBACK allows it
+ *    (default `user_oauth`). Workspace-bound PAT attempts never get the
+ *    account-wide token.
  *
  * A GitHub outage or refused App credentials never fall back (502): a
  * failure must not silently widen a repo-scoped grant to the user's whole
@@ -358,8 +358,7 @@ async function fallbackCredential(input: {
         installUrl: input.installUrl,
       });
   }
-  const user = await prisma.user.findUnique({ where: { id: attempt.userId }, select: { accessToken: true } });
-  const token = decryptUserAccessToken(user?.accessToken ?? null);
+  const token = await getGhAuthToken();
   const kind: GitCredentialKind = token ? 'user_oauth' : 'none';
   const grantId = await recordGrant({ attempt, effect, kind, fallbackReason: reason });
   await audit(attempt, 'execution.git_credential_issued', {

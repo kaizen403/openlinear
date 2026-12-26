@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="apps/desktop-ui/public/brand/logo.png" alt="OpenLinear" width="96" />
+
 # OpenLinear
 
 **AI-powered project management that actually writes the code.**
@@ -31,7 +33,7 @@ The OpenCode AI agent runs directly on your machine as a bundled Tauri sidecar. 
 - **One-Click Execution** — select a task, hit execute, get a PR with real code changes
 - **Batch Execution** — run multiple tasks in parallel or queue mode, merged into a single PR
 - **Real-Time Streaming** — watch the AI work live via SSE (tool calls, file edits, progress)
-- **GitHub Integration** — OAuth login, repo management, automatic PR creation
+- **GitHub Integration** — repo management and automatic PR creation
 - **Brainstorm Mode** — describe a goal in natural language, get actionable tasks generated
 - **Teams & Projects** — organize work with teams, projects, and scoped issue numbering
 - **Desktop + Web** — runs as a Tauri desktop app or a standard web app
@@ -51,7 +53,7 @@ The OpenCode AI agent runs directly on your machine as a bundled Tauri sidecar. 
 
 - Node.js 22+
 - pnpm 9+
-- A GitHub OAuth app (for login and repo access)
+- GitHub CLI (`gh auth login`) for private repo access, clone, push, and PRs
 
 ### Setup
 
@@ -84,9 +86,7 @@ pnpm --filter @openlinear/desktop dev
 | `DATABASE_URL` | PostgreSQL connection string |
 | `JWT_SECRET` | Secret for signing auth tokens (REQUIRED in production) |
 | `TOKEN_ENCRYPTION_KEY` | Secret used to AES-256-GCM encrypt stored GitHub access tokens at rest (REQUIRED in production, ≥16 chars). Run `pnpm --filter @openlinear/db db:encrypt-tokens` once after deploy to backfill existing rows. |
-| `GITHUB_CLIENT_ID` | GitHub OAuth app client ID |
-| `GITHUB_CLIENT_SECRET` | GitHub OAuth app client secret |
-| `GITHUB_REDIRECT_URI` | OAuth callback URL (e.g. `http://localhost:3001/api/auth/github/callback` for dev, `https://openlinear.tech/api/auth/github/callback` for prod). The same URL handles both web and desktop logins; desktop callbacks are auto-detected by the `?client=desktop` state and redirected to the `openlinear://` deep link. |
+| GitHub CLI | Run `gh auth login` on the machine that runs the API. OpenLinear uses `gh auth token` for repo, clone, and PR access. |
 | `REPOS_DIR` | Host path for cloned repos (default: `<tmp>/openlinear-repos`) |
 | `API_PORT` | API server port (default: `3001`; ignored in the bundled desktop app, which picks a free ephemeral port) |
 | `CORS_ORIGIN` | Comma-separated allowed origins (default: `http://localhost:3000`). Tauri origins (`tauri://localhost`, `https://tauri.localhost`) are always added implicitly. |

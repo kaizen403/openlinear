@@ -15,6 +15,7 @@ import {
   ChatSuggestions,
   ChatUsageButton,
   ScopePicker,
+  useProviderModelSelection,
 } from "@/components/chat"
 import { fetchChatSession } from "@/lib/api/chat"
 
@@ -26,12 +27,14 @@ type ChatPanelProps = {
 export function ChatPanel({ showHeader = true, className }: ChatPanelProps) {
   const { activeProject } = useProject()
   const { activeWorkspace } = useWorkspace()
-  const { sessions, activeSessionId, setActiveSessionId, createSession, renameSession } = useChatSessions()
-  const { messages, status, streamingContent, activeToolCalls, send, stop, reset, loadHistory, controls, sessionUsage } = useChatStream()
+  const { sessions, activeSessionId, setActiveSessionId, createSession, renameSession, refreshSessions } = useChatSessions()
   const { consumeQuery } = useChatPanelHandoff()
 
   const [editingTitle, setEditingTitle] = useState(false)
   const [titleDraft, setTitleDraft] = useState("")
+  const modelPicker = useProviderModelSelection()
+  const selectedModel = modelPicker.selection
+  const { messages, status, streamingContent, activeToolCalls, send, stop, reset, loadHistory, controls, sessionUsage } = useChatStream({ model: selectedModel })
   const titleInputRef = useRef<HTMLInputElement>(null)
 
   const activeSession = sessions.find((s) => s.id === activeSessionId)
@@ -65,7 +68,7 @@ export function ChatPanel({ showHeader = true, className }: ChatPanelProps) {
     } catch {}
   }, [setActiveSessionId, reset, loadHistory])
 
-  const handleSend = useCallback(async (content: string, attachmentIds?: string[]) => {
+  const handleSend = useCallback(async (content: string, attachmentIds?: string[], model?: { instanceId: string; model: string; effort?: string; contextWindow?: number; fast?: boolean } | null) => {
     if (!activeProject) return
     let sessionId = activeSessionId
     if (!sessionId) {
@@ -74,8 +77,13 @@ export function ChatPanel({ showHeader = true, className }: ChatPanelProps) {
       sessionId = session.id
       setActiveSessionId(sessionId)
     }
-    send(sessionId, content, attachmentIds)
-  }, [activeProject, activeSessionId, createSession, setActiveSessionId, send])
+    const chosen = model ?? selectedModel
+    if (!chosen) return
+    send(sessionId, content, attachmentIds, { model: chosen })
+    const refreshTitle = () => { void refreshSessions() }
+    window.setTimeout(refreshTitle, 1500)
+    window.setTimeout(refreshTitle, 5000)
+  }, [activeProject, activeSessionId, createSession, refreshSessions, selectedModel, setActiveSessionId, send])
 
   const handleNewChat = useCallback(() => {
     setActiveSessionId(null)
@@ -99,7 +107,7 @@ export function ChatPanel({ showHeader = true, className }: ChatPanelProps) {
   const composerPlaceholder = activeProject
     ? `Ask about ${activeProject.name.toLowerCase()}...`
     : "Select a project to start..."
-  const composerDisabled = !activeProject
+  const composerDisabled = !activeProject || !selectedModel
 
   return (
     <div className={`flex flex-1 flex-col min-h-0 bg-linear-bg overflow-hidden ${className ?? ""}`}>
@@ -178,6 +186,7 @@ export function ChatPanel({ showHeader = true, className }: ChatPanelProps) {
                 isStreaming={isStreaming}
                 disabled={composerDisabled}
                 placeholder={composerPlaceholder}
+                modelPicker={modelPicker}
               />
             </div>
             <ChatSessionStrip
@@ -200,6 +209,7 @@ export function ChatPanel({ showHeader = true, className }: ChatPanelProps) {
                 disabled={composerDisabled}
                 placeholder={composerPlaceholder}
                 centered
+                modelPicker={modelPicker}
               />
               <ChatSuggestions onSelect={handleSend} />
             </div>
