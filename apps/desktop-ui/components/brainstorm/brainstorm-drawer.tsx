@@ -3,14 +3,13 @@
 import { useState, useCallback, useEffect, useRef } from "react"
 import { usePathname } from "next/navigation"
 import { motion, AnimatePresence } from "framer-motion"
-import { Plus, X, MessageSquare } from "lucide-react"
+import { Plus, X, MessageSquare, Loader2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useProject } from "@/hooks/use-project"
 import { useChatSessions } from "@/hooks/use-chat-sessions"
-import { useChatStream } from "@/hooks/use-chat-stream"
+import { useChatRuntime } from "@/hooks/use-chat-runtime"
 import { useChatPanelHandoff } from "@/hooks/use-chat-panel-handoff"
 import { ChatComposer, ChatMessageList, ChatEmptyState, ChatSuggestions } from "@/components/chat"
-import { fetchChatSession } from "@/lib/api/chat"
 
 const MIN_WIDTH = 280
 const MAX_WIDTH = 520
@@ -43,7 +42,7 @@ export function BrainstormDrawer() {
   const { activeProject } = useProject()
   const { sessions, activeSessionId, setActiveSessionId, createSession } = useChatSessions()
   const [selectedModel, setSelectedModel] = useState<{ instanceId: string; model: string; effort?: string; contextWindow?: number; fast?: boolean } | null>(null)
-  const { messages, status, streamingContent, activeToolCalls, send, stop, reset, loadHistory, controls } = useChatStream({ model: selectedModel })
+  const { messages, status, streamingContent, activeToolCalls, send, stop, controls, isRunning, setModel } = useChatRuntime()
   const [width, setWidth] = useState(DEFAULT_WIDTH)
   const [dragging, setDragging] = useState(false)
   const [mounted, setMounted] = useState(false)
@@ -51,6 +50,10 @@ export function BrainstormDrawer() {
   const startWidth = useRef(DEFAULT_WIDTH)
   const pendingWidth = useRef<number | null>(null)
   const resizeFrame = useRef<number | null>(null)
+
+  useEffect(() => {
+    if (selectedModel) setModel(selectedModel)
+  }, [selectedModel, setModel])
 
   useEffect(() => {
     setWidth(readStoredWidth())
@@ -128,14 +131,9 @@ export function BrainstormDrawer() {
     }
   }, [dragging])
 
-  const handleLoadSession = useCallback(async (sessionId: string) => {
+  const handleLoadSession = useCallback((sessionId: string) => {
     setActiveSessionId(sessionId)
-    reset()
-    try {
-      const session = await fetchChatSession(sessionId)
-      if (session.messages) loadHistory(session.messages)
-    } catch {}
-  }, [setActiveSessionId, reset, loadHistory])
+  }, [setActiveSessionId])
 
   const handleSend = useCallback(async (content: string, attachmentIds?: string[], model?: { instanceId: string; model: string; effort?: string; contextWindow?: number; fast?: boolean } | null) => {
     if (!activeProject) return
@@ -152,8 +150,7 @@ export function BrainstormDrawer() {
 
   const handleNewChat = useCallback(() => {
     setActiveSessionId(null)
-    reset()
-  }, [setActiveSessionId, reset])
+  }, [setActiveSessionId])
 
   useEffect(() => {
     if (!isSidebarOpen) return
@@ -163,8 +160,8 @@ export function BrainstormDrawer() {
     void handleSend(pendingQuery)
   }, [isSidebarOpen, pendingQuery, activeProject, consumeQuery, handleSend])
 
-  const hasMessages = messages.length > 0
-  const isStreaming = status === "streaming"
+  const isStreaming = status === "streaming" || isRunning
+  const hasMessages = messages.length > 0 || isStreaming
   const isThinking = isStreaming && !streamingContent
   const composerPlaceholder = activeProject
     ? `ask ${activeProject.name.toLowerCase()}...`
@@ -185,18 +182,23 @@ export function BrainstormDrawer() {
             exit={{ opacity: 0 }}
             transition={{ duration: 0.3 }}
             onClick={openSidebar}
-            aria-label="Open chat"
+            aria-label={isRunning ? "Chat is running. Open chat" : "Open chat"}
             className={cn(
               "fixed right-0 top-1/2 -translate-y-1/2 z-[9999]",
-              "w-3 h-24",
+              "flex items-center justify-center",
+              isRunning ? "w-5 h-24" : "w-3 h-24",
               "bg-linear-bg-tertiary backdrop-blur-xl",
               "rounded-l-sm cursor-pointer",
-              "hover:w-4 hover:bg-linear-bg-tertiary/80",
+              "hover:w-5 hover:bg-linear-bg-tertiary/80",
               "border-l border-t border-b border-linear-border",
               "shadow-[-4px_0_20px_rgba(0,0,0,0.4)]",
               "transition-all duration-300 ease-out",
             )}
-          />
+          >
+            {isRunning && (
+              <Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none text-linear-accent" aria-hidden="true" />
+            )}
+          </motion.button>
         )}
       </AnimatePresence>
 
@@ -290,7 +292,11 @@ export function BrainstormDrawer() {
                             : "text-linear-text-secondary hover:text-linear-text hover:bg-linear-bg-secondary",
                         )}
                       >
-                        <MessageSquare className="h-3 w-3 shrink-0 text-linear-text-tertiary" />
+                        {isRunning && session.id === activeSessionId ? (
+                          <Loader2 className="h-3 w-3 shrink-0 animate-spin motion-reduce:animate-none text-linear-accent" aria-hidden="true" />
+                        ) : (
+                          <MessageSquare className="h-3 w-3 shrink-0 text-linear-text-tertiary" />
+                        )}
                         <span className="flex-1 truncate">{session.title || "New chat"}</span>
                         <span className="shrink-0 text-[10px] text-linear-text-tertiary">
                           {relativeTime(session.lastMessageAt || session.createdAt)}

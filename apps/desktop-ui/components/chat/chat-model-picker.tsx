@@ -11,11 +11,11 @@ import {
   saveProviderModelSelection,
   selectionForModel,
   visibleModels,
-  type ProviderDriver,
   type ProviderModel,
   type ProviderModelSelection,
   type ProviderSnapshot,
 } from "@/lib/api/providers"
+import { ProviderMark } from "@/components/providers/provider-mark"
 import { cn } from "@/lib/utils"
 
 const FAVORITES_KEY = "openlinear.favoriteModels"
@@ -44,55 +44,6 @@ function readFavorites(): string[] {
 
 function writeFavorites(next: string[]) {
   window.localStorage.setItem(FAVORITES_KEY, JSON.stringify(next))
-}
-
-function ProviderMark({ driver }: { driver: ProviderDriver }) {
-  if (driver === "codex") {
-    return (
-      <svg viewBox="0 0 32 32" className="h-5 w-5 shrink-0 text-linear-text" aria-hidden="true">
-        <path
-          fill="currentColor"
-          d="M16.68 2.19a7.91 7.91 0 0 0-6.93 3.97 7.9 7.9 0 0 0-5.82 11.49 7.88 7.88 0 0 0 2.88 10.77 7.9 7.9 0 0 0 11.49-.63 7.9 7.9 0 0 0 9.07-8.88 7.9 7.9 0 0 0-10.69-16.72Zm0 2.39a5.53 5.53 0 0 1 5.38 4.27l-5.09 2.94a1.2 1.2 0 0 0-.59 1.03v6.35l-2.4-1.39v-5.7l5.09-2.94-1.2-2.07-6.28 3.63v5.7l-2.4-1.39V9.85a5.53 5.53 0 0 1 7.49-5.27Zm-9.2 3.87 3.72 2.15v5.88l-2.4-1.39V9.53l-2.07 1.2v6.95l4.47 2.58v2.78l-4.47-2.58a5.53 5.53 0 0 1 .75-12.01Zm-1.18 14.29 5.09 2.94a1.2 1.2 0 0 0 1.19 0l5.5-3.18v2.78l-4.95 2.86 1.2 2.07 6.14-3.55v-5.17l2.4-1.39v5.16a5.53 5.53 0 0 1-9.49 3.83 5.52 5.52 0 0 1-7.08-6.35Zm18.18-1.98-3.72 2.15v-5.17a1.2 1.2 0 0 0-.59-1.03l-5.5-3.18 2.4-1.39 4.95 2.86 1.2-2.07-6.14-3.55-4.47 2.58V9.18l4.47-2.58a5.53 5.53 0 0 1 7.4 7.8 5.53 5.53 0 0 1 0 6.36Zm-6.9-1.39-2.4 1.39-2.4-1.39v-2.78l2.4-1.39 2.4 1.39v2.78Z"
-        />
-      </svg>
-    )
-  }
-  if (driver === "claudeAgent") {
-    return (
-      <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-linear-text" aria-hidden="true">
-        <path
-          fill="currentColor"
-          d="m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z"
-        />
-      </svg>
-    )
-  }
-  if (driver === "grok") {
-    return (
-      <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-linear-text" aria-hidden="true">
-        <path
-          fill="currentColor"
-          fillRule="evenodd"
-          d="M9.27 15.29l7.978-5.897c.391-.29.95-.177 1.137.272.98 2.369.542 5.215-1.41 7.169-1.951 1.954-4.667 2.382-7.149 1.406l-2.711 1.257c3.889 2.661 8.611 2.003 11.562-.953 2.341-2.344 3.066-5.539 2.388-8.42l.006.007c-.983-4.232.242-5.924 2.75-9.383.06-.082.12-.164.179-.248l-3.301 3.305v-.01L9.267 15.292M7.623 16.723c-2.792-2.67-2.31-6.801.071-9.184 1.761-1.763 4.647-2.483 7.166-1.425l2.705-1.25a7.808 7.808 0 00-1.829-1A8.975 8.975 0 005.984 5.83c-2.533 2.536-3.33 6.436-1.962 9.764 1.022 2.487-.653 4.246-2.34 6.022-.599.63-1.199 1.259-1.682 1.925l7.62-6.815"
-        />
-      </svg>
-    )
-  }
-  if (driver === "cursor") {
-    return (
-      <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-linear-text" aria-hidden="true">
-        <path
-          fill="currentColor"
-          d="M11.503.131 1.891 5.678a.84.84 0 0 0-.42.726v11.188c0 .3.162.575.42.724l9.609 5.55a1 1 0 0 0 .998 0l9.61-5.55a.84.84 0 0 0 .42-.724V6.404a.84.84 0 0 0-.42-.726L12.497.131a1.01 1.01 0 0 0-.996 0M2.657 6.338h18.55c.263 0 .43.287.297.515L12.23 22.918c-.062.107-.229.064-.229-.06V12.335a.59.59 0 0 0-.295-.51l-9.11-5.257c-.109-.063-.064-.23.061-.23"
-        />
-      </svg>
-    )
-  }
-  return (
-    <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-linear-text" aria-hidden="true">
-      <path fill="currentColor" fillRule="evenodd" d="M22 24H2V0h20zM17 4.8H7v14.4h10z" />
-    </svg>
-  )
 }
 
 export function useProviderModelSelection() {
@@ -190,6 +141,7 @@ export function ChatModelPicker({
         : []
     const rows: ListedModel[] = []
     for (const provider of source) {
+      if (provider.status === "missing") continue
       for (const model of visibleModels(provider)) {
         const haystack = `${model.name} ${model.slug} ${provider.displayName}`.toLowerCase()
         if (needle && !haystack.includes(needle)) continue
@@ -201,6 +153,7 @@ export function ChatModelPicker({
   }, [enabledProviders, browsedProvider, query, favoritesOnly, favorites])
 
   const chooseModel = useCallback((provider: ProviderSnapshot, model: ProviderModel) => {
+    if (provider.status === "missing") return
     setBrowsedProviderId(provider.id)
     onChoose(selectionForModel(provider.id, model, selection))
     setContextOpen(false)
@@ -301,7 +254,8 @@ export function ChatModelPicker({
                   >
                     <ProviderMark driver={provider.driver} />
                     <span className="min-w-0 flex-1 truncate text-linear-text">{provider.displayName}</span>
-                    {selected && <Check className="h-3.5 w-3.5 shrink-0 text-linear-text" />}
+                    {provider.status === "missing" && <span className="shrink-0 text-[10px] text-linear-text-tertiary">CLI is not installed</span>}
+                    {selected && provider.status !== "missing" && <Check className="h-3.5 w-3.5 shrink-0 text-linear-text" />}
                   </button>
                 )
               })}
@@ -330,21 +284,24 @@ export function ChatModelPicker({
             <div className="max-h-[280px] flex-1 overflow-y-auto py-1">
               {listed.length === 0 ? (
                 <p className="px-3 py-4 text-sm text-linear-text-tertiary">
-                  {loading ? "Loading models..." : error ? error : favoritesOnly ? "No favorite models." : "No models match."}
+                  {loading ? "Loading models..." : error ? error : browsedProvider?.status === "missing" ? "CLI is not installed" : favoritesOnly ? "No favorite models." : "No models match."}
                 </p>
               ) : listed.map((row, index) => {
                 const active = selection?.instanceId === row.provider.id && selection.model === row.model.slug
                 const starred = favorites.includes(favoriteKey(row.provider.id, row.model.slug))
+                const unavailable = row.provider.status === "missing"
                 return (
                   <div
                     key={`${row.provider.id}:${row.model.slug}`}
                     className={cn(
                       "group flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-layer-hover",
                       active && "bg-layer-hover",
+                      unavailable && "opacity-50",
                     )}
                   >
                     <button
                       type="button"
+                      disabled={unavailable}
                       className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
                       onClick={() => chooseModel(row.provider, row.model)}
                     >

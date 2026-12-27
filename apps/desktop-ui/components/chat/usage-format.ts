@@ -175,6 +175,14 @@ const PROVIDER_LABELS: Record<string, string> = {
   grok: "Grok",
   opencode: "OpenCode",
   cursor: "Cursor",
+  githubCopilot: "GitHub Copilot",
+  antigravity: "Antigravity",
+  kiro: "Kiro",
+  pi: "Pi",
+  muse: "Muse Code",
+  fx: "fx",
+  acpRegistry: "ACP Registry",
+  acp: "ACP Registry",
   local: "Local",
 };
 

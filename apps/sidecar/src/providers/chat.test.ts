@@ -121,6 +121,19 @@ describe('provider chat argv', () => {
     expect(chatArgv(instance('opencode', '/bin/echo'), 'opencode/big-pickle', 'hello').args)
       .not.toEqual(expect.arrayContaining(['--auto']));
   });
+
+  it('launches the added CLIs with the selected model', () => {
+    expect(chatArgv(instance('muse', '/bin/echo'), 'muse-spark-1.3', 'hello', { effort: 'high' }).args)
+      .toEqual(['exec', '--model', 'muse-spark-1.3', '--approval-mode', 'never', '--disable-write', '--disable-shell', '--disable-web-tools', '--reasoning-effort', 'high', 'hello']);
+    expect(chatArgv(instance('githubCopilot', '/bin/echo'), 'gpt-5.4', 'hello').args)
+      .toEqual(['-p', 'hello', '--model', 'gpt-5.4']);
+    expect(chatArgv(instance('pi', '/bin/echo'), 'anthropic/pi-fast', 'hello', { effort: 'low' }).args)
+      .toEqual(['-p', '--model', 'anthropic/pi-fast', '--thinking', 'low', 'hello']);
+    expect(chatArgv(instance('kiro', '/bin/echo'), 'default', 'hello').args)
+      .toEqual(['chat', '--model', 'auto', '--no-interactive', 'hello']);
+    expect(chatArgv(instance('fx', '/bin/echo'), 'gateway/gpt-5', 'hello', { effort: 'medium' }).args)
+      .toEqual(['-p', 'hello', '--model', 'gateway/gpt-5', '--effort', 'medium']);
+  });
 });
 
 describe('provider chat prompt', () => {

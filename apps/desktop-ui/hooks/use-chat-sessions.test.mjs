@@ -31,6 +31,7 @@ describe('useChatSessions', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     fetchChatSessions.mockResolvedValue({ data: [] })
+    window.sessionStorage.clear()
   })
 
   it('throws outside provider', () => {
@@ -112,5 +113,20 @@ describe('useChatSessions', () => {
     })
 
     expect(result.current.activeSessionId).toBe('s99')
+  })
+
+  it('restores the active session after the provider remounts', async () => {
+    const first = renderHook(() => useChatSessions(), { wrapper })
+    await waitFor(() => expect(first.result.current.isLoading).toBe(false))
+
+    act(() => {
+      first.result.current.setActiveSessionId('s-keep')
+    })
+    first.unmount()
+
+    const second = renderHook(() => useChatSessions(), { wrapper })
+    await waitFor(() => {
+      expect(second.result.current.activeSessionId).toBe('s-keep')
+    })
   })
 })

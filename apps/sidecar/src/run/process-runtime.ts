@@ -32,7 +32,7 @@ import type { RuntimeEndpoint } from './types';
  *   worktree's private runtime dir.
  */
 
-export type ProcessRunnerId = 'claude-code' | 'codex';
+export type ProcessRunnerId = Exclude<import('@openlinear/execution-core').RunnerId, 'opencode'>;
 
 /** What this adapter needs from `ClaudeCodeRunner` / `CodexRunner`. */
 export interface ProcessRunner {
@@ -45,7 +45,7 @@ export interface ProcessRunner {
   readonly features?: { approvals: 'interactive' | 'policy-only' };
 }
 
-const PROVIDER_PREFIX: Readonly<Record<ProcessRunnerId, string>> = { 'claude-code': 'anthropic', codex: 'openai' };
+const PROVIDER_PREFIX: Partial<Record<ProcessRunnerId, string>> = { 'claude-code': 'anthropic', codex: 'openai' };
 const MODEL_ID = /^[A-Za-z0-9._:[\]-]{1,128}$/;
 
 /**
@@ -56,16 +56,18 @@ const MODEL_ID = /^[A-Za-z0-9._:[\]-]{1,128}$/;
  */
 export function nativeModelFor(runner: ProcessRunnerId, model: string | null): ModelRef | null {
   if (!model) return null;
-  const prefix = `${PROVIDER_PREFIX[runner]}/`;
+  const prefixName = PROVIDER_PREFIX[runner];
+  if (!prefixName) return { id: model };
+  const prefix = `${prefixName}/`;
   const id = model.startsWith(prefix) ? model.slice(prefix.length) : model;
   if (id.includes('/') || !MODEL_ID.test(id)) {
-    throw new HttpError(400, 'RUNNER_NOT_SUPPORTED', `${runner} cannot run model ${model}; choose a ${PROVIDER_PREFIX[runner]} model for this runner or another runner for this model`, {
+    throw new HttpError(400, 'RUNNER_NOT_SUPPORTED', `${runner} cannot run model ${model}; choose a ${prefixName} model for this runner or another runner for this model`, {
       runner,
       model,
       reason: 'model_provider_mismatch',
     });
   }
-  return { provider: PROVIDER_PREFIX[runner], id };
+  return { provider: prefixName, id };
 }
 
 // ---------------------------------------------------------------------------

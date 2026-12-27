@@ -18,7 +18,21 @@ export interface LocalProviderChatInput {
 }
 
 /** Drivers the sidecar detects on this machine, plus extra instances named `${driver}-…`. */
-export const LOCAL_CHAT_DRIVERS = ['codex', 'claudeAgent', 'cursor', 'grok', 'opencode'] as const;
+export const LOCAL_CHAT_DRIVERS = [
+  'codex',
+  'claudeAgent',
+  'cursor',
+  'grok',
+  'opencode',
+  'githubCopilot',
+  'antigravity',
+  'kiro',
+  'pi',
+  'muse',
+  'fx',
+  'acpRegistry',
+  'acp',
+] as const;
 
 export function isLocalChatProvider(provider: string): boolean {
   if (provider === 'local') return true;

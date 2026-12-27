@@ -11,14 +11,17 @@ import { Textarea } from "@/components/ui/textarea"
 import {
   createProvider,
   deleteProvider,
+  fetchAcpRegistry,
   fetchProviders,
   saveProviderModelSelection,
   updateProvider,
+  type AcpRegistryAgent,
   type ProviderDriver,
   type ProviderInstanceConfig,
   type ProviderModelSelection,
   type ProviderSnapshot,
 } from "@/lib/api/providers"
+import { ProviderMark } from "@/components/providers/provider-mark"
 import { cn } from "@/lib/utils"
 
 const DRIVER_OPTIONS: Array<{ id: ProviderDriver; label: string }> = [
@@ -27,6 +30,12 @@ const DRIVER_OPTIONS: Array<{ id: ProviderDriver; label: string }> = [
   { id: "cursor", label: "Cursor" },
   { id: "grok", label: "Grok" },
   { id: "opencode", label: "OpenCode" },
+  { id: "githubCopilot", label: "GitHub Copilot" },
+  { id: "antigravity", label: "Antigravity" },
+  { id: "kiro", label: "Kiro" },
+  { id: "pi", label: "Pi" },
+  { id: "muse", label: "Muse Code" },
+  { id: "fx", label: "fx" },
 ]
 
 function statusLine(provider: ProviderSnapshot): string {
@@ -79,6 +88,8 @@ export function AIProvidersSection() {
   const [customSlug, setCustomSlug] = useState("")
   const [customName, setCustomName] = useState("")
   const [selection, setSelection] = useState<ProviderModelSelection | null>(null)
+  const [registryAgents, setRegistryAgents] = useState<AcpRegistryAgent[]>([])
+  const [registryQuery, setRegistryQuery] = useState("")
 
   const selected = useMemo(
     () => providers.find((provider) => provider.id === selectedId) ?? providers[0] ?? null,
@@ -135,10 +146,14 @@ export function AIProvidersSection() {
     await saveProvider(selected.id, patch)
   }
 
-  const addProvider = async (driver: ProviderDriver) => {
+  const addProvider = async (driver: ProviderDriver, extra?: { displayName?: string; agentId?: string }) => {
     setSaving(true)
     try {
-      const response = await createProvider({ driver, displayName: DRIVER_OPTIONS.find((item) => item.id === driver)?.label })
+      const response = await createProvider({
+        driver,
+        displayName: extra?.displayName ?? DRIVER_OPTIONS.find((item) => item.id === driver)?.label,
+        ...(extra?.agentId ? { agentId: extra.agentId } : {}),
+      })
       setProviders((current) => [...current, response.provider])
       setSelectedId(response.provider.id)
       setAdding(false)
@@ -146,6 +161,18 @@ export function AIProvidersSection() {
       toast.error(err instanceof Error ? err.message : "Could not add provider")
     } finally {
       setSaving(false)
+    }
+  }
+
+  const openAddMenu = async () => {
+    setAdding((value) => !value)
+    if (registryAgents.length === 0) {
+      try {
+        const response = await fetchAcpRegistry()
+        setRegistryAgents(response.agents)
+      } catch {
+        setRegistryAgents([])
+      }
     }
   }
 
@@ -205,22 +232,46 @@ export function AIProvidersSection() {
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium uppercase tracking-wide text-linear-text-tertiary">Providers</span>
-            <Button type="button" size="sm" variant="ghost" className="h-7 px-2" onClick={() => setAdding((value) => !value)}>
+            <Button type="button" size="sm" variant="ghost" className="h-7 px-2" onClick={() => void openAddMenu()}>
               <Plus className="h-3.5 w-3.5" />
             </Button>
           </div>
           {adding && (
-            <div className="rounded-md border border-linear-border p-2">
+            <div className="max-h-80 overflow-y-auto rounded-md border border-linear-border p-2">
               {DRIVER_OPTIONS.map((driver) => (
                 <button
                   key={driver.id}
                   type="button"
-                  className="flex w-full rounded-sm px-2 py-1.5 text-left text-sm text-linear-text hover:bg-linear-bg-tertiary"
+                  className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm text-linear-text hover:bg-linear-bg-tertiary"
                   onClick={() => void addProvider(driver.id)}
                 >
+                  <ProviderMark driver={driver.id} className="h-4 w-4 shrink-0 text-linear-text" />
                   {driver.label}
                 </button>
               ))}
+              <div className="mt-2 border-t border-linear-border pt-2">
+                <p className="px-2 pb-1 text-xs uppercase tracking-wide text-linear-text-tertiary">ACP Registry</p>
+                <input
+                  value={registryQuery}
+                  onChange={(event) => setRegistryQuery(event.target.value)}
+                  placeholder="Search agents"
+                  className="mb-1 w-full rounded-sm border border-linear-border bg-transparent px-2 py-1 text-xs text-linear-text"
+                />
+                {registryAgents
+                  .filter((agent) => `${agent.name} ${agent.id}`.toLowerCase().includes(registryQuery.trim().toLowerCase()))
+                  .slice(0, 20)
+                  .map((agent) => (
+                    <button
+                      key={agent.id}
+                      type="button"
+                      className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm text-linear-text hover:bg-linear-bg-tertiary"
+                      onClick={() => void addProvider("acpRegistry", { displayName: agent.name, agentId: agent.id })}
+                    >
+                      <ProviderMark driver="acpRegistry" className="h-4 w-4 shrink-0 text-linear-text" />
+                      {agent.name}
+                    </button>
+                  ))}
+              </div>
             </div>
           )}
           <div className="divide-y divide-linear-border rounded-md border border-linear-border">
@@ -234,6 +285,7 @@ export function AIProvidersSection() {
               >
                 <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setSelectedId(provider.id)}>
                   <div className="flex items-center gap-2">
+                    <ProviderMark driver={provider.driver} className="h-4 w-4 shrink-0 text-linear-text" />
                     <span className="truncate text-sm text-linear-text">{provider.displayName}</span>
                     {provider.version && <span className="text-xs text-linear-text-tertiary">v{provider.version}</span>}
                   </div>
@@ -255,9 +307,12 @@ export function AIProvidersSection() {
         {selected && draft && (
           <div className="space-y-6 rounded-md border border-linear-border p-4">
             <div className="flex items-start justify-between gap-3">
-              <div>
+              <div className="flex items-center gap-2">
+                <ProviderMark driver={selected.driver} />
+                <div>
                 <h3 className="text-base font-semibold text-linear-text">{selected.displayName}</h3>
                 <p className="text-xs text-linear-text-tertiary">{selected.version ? `v${selected.version}` : "Version unknown"}</p>
+                </div>
               </div>
               {selected.id !== selected.driver && (
                 <Button type="button" size="sm" variant="ghost" onClick={() => void removeSelected()} disabled={saving}>

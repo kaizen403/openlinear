@@ -56,6 +56,15 @@ const RUNNER_LABELS: Record<string, string> = {
   opencode: "OpenCode",
   codex: "Codex",
   "claude-code": "Claude Code",
+  cursor: "Cursor",
+  grok: "Grok",
+  "github-copilot": "GitHub Copilot",
+  antigravity: "Antigravity",
+  kiro: "Kiro",
+  pi: "Pi",
+  muse: "Muse Code",
+  fx: "fx",
+  acp: "ACP Registry",
 }
 
 function runnerLabel(runner: string | null): string | null {

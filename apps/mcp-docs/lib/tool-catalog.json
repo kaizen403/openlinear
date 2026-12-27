@@ -628,7 +628,7 @@
         },
         {
           "name": "agent",
-          "type": "opencode | claude-code | codex | null",
+          "type": "opencode | claude-code | codex | cursor | grok | github-copilot | antigravity | kiro | pi | muse | fx | acp | null",
           "required": false,
           "description": "Agent runner that executes the issue; omit or null for the project's default"
         },
@@ -723,7 +723,7 @@
         },
         {
           "name": "agent",
-          "type": "opencode | claude-code | codex | null",
+          "type": "opencode | claude-code | codex | cursor | grok | github-copilot | antigravity | kiro | pi | muse | fx | acp | null",
           "required": false,
           "description": "Agent runner; null falls back to the project's default"
         }

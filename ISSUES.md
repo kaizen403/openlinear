@@ -5,6 +5,92 @@
 
 ---
 
+## [2026-12-26] — Add T3 model providers
+
+**Status:** Done
+**Agent:** Grok
+
+### What was done
+- Added GitHub Copilot, Antigravity, Kiro, Pi, Muse Code, and fx as first-class providers, with live catalogs, Settings logos, and Home Chat launch.
+- Claude now uses the Claude Code model catalog and falls back to the static list when that catalog is missing.
+- Board execution can run the new providers, plus Cursor, Grok, and ACP Registry agents. Project and task agent pickers include them.
+- ACP Registry agents can be searched and added from Settings.
+
+### Files changed
+- `apps/sidecar/src/providers/*` — store, detection, catalogs, chat launch, ACP client and registry
+- `apps/sidecar/src/runners/cli/` — board runners for the new CLIs and ACP
+- `apps/desktop-ui/components/providers/provider-mark.tsx` — shared logos
+- `apps/desktop-ui/components/settings/ai-providers-section.tsx` and chat picker — logos, missing CLIs, ACP search
+- `apps/api/src/services/chat-local-provider.ts` and `chat-budget.ts` — local-chat allowlist and budget exclusions
+- `packages/execution-core/src/agent.ts`, API runner schema, MCP agent enum
+
+### Issues encountered
+- Copilot, Antigravity, Kiro, Pi, and fx are not installed on this machine, so Settings and the pickers show `CLI is not installed`.
+- Full API suite webhook delivery tests failed when the local receiver got nothing. Provider, runner-selection, and local-chat tests passed.
+
+### Next steps / blockers
+- Install the missing CLIs to use those providers. Nothing else is blocked.
+
+---
+
+## [2026-12-27] — Push remaining Home Chat and provider work to GitHub
+
+**Status:** Done
+**Agent:** Grok
+**Branch:** `main`
+
+### What was done
+- Collected the uncommitted work left after `4cd68bc`: Home Chat staying alive across navigation, extra local CLI providers, ACP Registry, and the matching API/MCP runner ids.
+- Left `_chat.settings.providers-CL9dsQzR.js` and the unused 298MB `apps/desktop/src-tauri/resources/postgres` tree out of the commit.
+- Pushed `main` to GitHub.
+
+### Files changed
+- Home Chat runtime, session restore, and running indicators
+- Sidecar providers, ACP registry, CLI runners, and model discovery
+- API/MCP runner ids and local chat provider budget handling
+- `ISSUES.md`
+
+### Verification
+- Typecheck passed for `@openlinear/api`, `@openlinear/desktop-ui`, `@openlinear/sidecar`, `@openlinear/mcp`, and `@openlinear/execution-core`
+- Sidecar provider/runner tests, desktop-ui chat runtime tests, MCP tests (119), and execution-core tests passed
+- API runner-selection, local-provider, and budget tests passed; turn-lease passed on retry
+
+### Issues encountered
+- Full API suite runs overnight hung or timed out after the Mac slept; focused tests covering the changed API paths passed.
+
+### Next steps / blockers
+- GitHub default branch is still `dev`; this push goes to `main`.
+
+---
+
+## [2026-12-26] — Keep Home Chat running across navigation
+
+**Status:** Done
+**Agent:** Grok
+
+### What was done
+- Lifted Home Chat streaming into `ChatRuntimeProvider` in the root layout so leaving Home or opening a board no longer tears down the in-flight reply.
+- Restored the active session from `sessionStorage` and reloaded history, including a server `activeTurn` so a still-running reply shows Thinking after a remount.
+- Showed a running indicator on the Home sidebar item, the session chip, and the board chat handle.
+- Shared the same live transcript with the board chat drawer.
+
+### Files changed
+- `apps/desktop-ui/hooks/use-chat-runtime.tsx` — app-level chat stream that survives page changes
+- `apps/desktop-ui/hooks/use-chat-stream.tsx` — expose bound `sessionId`
+- `apps/desktop-ui/hooks/use-chat-sessions.tsx` — persist the active session id
+- `apps/desktop-ui/components/chat/chat-panel.tsx` — read the shared runtime
+- `apps/desktop-ui/components/brainstorm/brainstorm-drawer.tsx` — same runtime and running handle
+- `apps/desktop-ui/components/layout/sidebar.tsx` — Home spinner while a chat is running
+- `apps/desktop-ui/app/layout.tsx` — mount `ChatRuntimeProvider`
+
+### Issues encountered
+- Local sidecar restarts during verification caused some turns to fail with provider/network errors; the UI still kept the running state across navigation.
+
+### Next steps / blockers
+- None for this navigation bug.
+
+---
+
 ## [2026-09-12] — Phase 2 verification + type/test fixes
 
 **Status:** Done

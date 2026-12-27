@@ -6,14 +6,23 @@ import { apiFetch } from './fetch';
  * can't. Shapes mirror `apps/sidecar/src/routes/runners.ts`.
  */
 
-export type RunnerId = 'opencode' | 'claude-code' | 'codex';
+export type RunnerId = 'opencode' | 'claude-code' | 'codex' | 'cursor' | 'grok' | 'github-copilot' | 'antigravity' | 'kiro' | 'pi' | 'muse' | 'fx' | 'acp';
 
-export const RUNNER_IDS: readonly RunnerId[] = ['opencode', 'claude-code', 'codex'];
+export const RUNNER_IDS: readonly RunnerId[] = ['opencode', 'claude-code', 'codex', 'cursor', 'grok', 'github-copilot', 'antigravity', 'kiro', 'pi', 'muse', 'fx', 'acp'];
 
 export const RUNNER_LABELS: Readonly<Record<RunnerId, string>> = {
   opencode: 'OpenCode',
   'claude-code': 'Claude Code',
   codex: 'Codex',
+  cursor: 'Cursor',
+  grok: 'Grok',
+  'github-copilot': 'GitHub Copilot',
+  antigravity: 'Antigravity',
+  kiro: 'Kiro',
+  pi: 'Pi',
+  muse: 'Muse Code',
+  fx: 'fx',
+  acp: 'ACP Registry',
 };
 
 export interface RunnerPickerEntry {

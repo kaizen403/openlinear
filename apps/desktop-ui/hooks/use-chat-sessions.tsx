@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useState, useCallback, useMemo, type ReactNode } from 'react';
+import { createContext, useContext, useState, useCallback, useMemo, useEffect, useRef, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useWorkspace } from './use-workspace';
 import {
@@ -27,6 +27,29 @@ interface ChatSessionsContextValue {
 const ChatSessionsContext = createContext<ChatSessionsContextValue | null>(null);
 const NO_SESSIONS: ChatSession[] = [];
 
+function activeSessionStorageKey(workspaceId: string): string {
+  return `openlinear:chat:activeSession:${workspaceId}`;
+}
+
+function readStoredActiveSession(workspaceId: string | undefined): string | null {
+  if (!workspaceId || typeof window === 'undefined') return null;
+  try {
+    return window.sessionStorage.getItem(activeSessionStorageKey(workspaceId));
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredActiveSession(workspaceId: string | undefined, sessionId: string | null) {
+  if (!workspaceId || typeof window === 'undefined') return;
+  try {
+    if (sessionId) window.sessionStorage.setItem(activeSessionStorageKey(workspaceId), sessionId);
+    else window.sessionStorage.removeItem(activeSessionStorageKey(workspaceId));
+  } catch {
+    // Private mode can block sessionStorage; the in-memory id still works.
+  }
+}
+
 /**
  * The chat session list lives in the query cache
  * (`queryKeys.workspaces.chatSessions`); `chat:session:updated` events (e.g.
@@ -39,7 +62,21 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
   const client = useAppQueryClient();
   const { data, isLoading } = useQuery({ ...chatSessionsQuery(workspaceId ?? ''), enabled: Boolean(workspaceId) }, client);
   const sessions = (workspaceId ? data : undefined) ?? NO_SESSIONS;
-  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const [activeSessionId, setActiveSessionIdState] = useState<string | null>(null);
+  const activeSessionIdRef = useRef<string | null>(null);
+  activeSessionIdRef.current = activeSessionId;
+
+  const setActiveSessionId = useCallback((id: string | null) => {
+    activeSessionIdRef.current = id;
+    setActiveSessionIdState(id);
+    writeStoredActiveSession(workspaceId, id);
+  }, [workspaceId]);
+
+  useEffect(() => {
+    const stored = readStoredActiveSession(workspaceId);
+    activeSessionIdRef.current = stored;
+    setActiveSessionIdState(stored);
+  }, [workspaceId]);
 
   const updateSessions = useCallback((update: (prev: ChatSession[]) => ChatSession[]) => {
     if (!workspaceId) return;
@@ -56,15 +93,15 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
     } catch {
       return null;
     }
-  }, [updateSessions, workspaceId]);
+  }, [setActiveSessionId, updateSessions, workspaceId]);
 
   const archiveSessionFn = useCallback(async (id: string) => {
     try {
       await archiveChatSession(id);
       updateSessions((prev) => prev.filter((s) => s.id !== id));
-      setActiveSessionId((current) => (current === id ? null : current));
+      if (activeSessionIdRef.current === id) setActiveSessionId(null);
     } catch { /* swallow */ }
-  }, [updateSessions]);
+  }, [setActiveSessionId, updateSessions]);
 
   const renameSession = useCallback(async (id: string, title: string) => {
     try {

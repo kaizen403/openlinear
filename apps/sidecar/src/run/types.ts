@@ -115,7 +115,7 @@ export type RunWorkspace = z.infer<typeof runWorkspaceSchema>;
  * private (0600, sandbox-denied app data), like the capability.
  */
 export const runtimeEndpointSchema = z.object({
-  kind: z.enum(['opencode', 'claude-code', 'codex', 'fake']),
+  kind: z.enum(['opencode', 'claude-code', 'codex', 'cursor', 'grok', 'github-copilot', 'antigravity', 'kiro', 'pi', 'muse', 'fx', 'acp', 'fake']),
   baseUrl: z.string(),
   directory: z.string(),
   authorization: z.string().nullable(),

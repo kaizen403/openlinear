@@ -28,6 +28,7 @@ describe('useChatStream', () => {
     })
 
     expect(result.current.status).toBe('streaming')
+    expect(result.current.sessionId).toBe('s1')
     expect(result.current.messages).toHaveLength(1)
     expect(result.current.messages[0].role).toBe('user')
     expect(result.current.messages[0].content).toBe('hello')

@@ -1,6 +1,33 @@
-export const PROVIDER_DRIVERS = ['codex', 'claudeAgent', 'grok', 'opencode', 'cursor'] as const;
+export const PROVIDER_DRIVERS = [
+  'codex',
+  'claudeAgent',
+  'grok',
+  'opencode',
+  'cursor',
+  'githubCopilot',
+  'antigravity',
+  'kiro',
+  'pi',
+  'muse',
+  'fx',
+  'acpRegistry',
+] as const;
 
 export type ProviderDriver = (typeof PROVIDER_DRIVERS)[number];
+
+export const DEFAULT_PROVIDER_IDS: readonly ProviderDriver[] = [
+  'codex',
+  'claudeAgent',
+  'cursor',
+  'grok',
+  'opencode',
+  'githubCopilot',
+  'antigravity',
+  'kiro',
+  'pi',
+  'muse',
+  'fx',
+];
 
 export interface ProviderCustomModel {
   slug: string;
@@ -15,6 +42,7 @@ export interface ProviderInstanceConfig {
   environment: Record<string, string>;
   customModels: ProviderCustomModel[];
   hiddenModels: string[];
+  agentId: string;
 }
 
 export interface ProviderEffortOption {
@@ -89,6 +117,13 @@ export const DRIVER_LABELS: Readonly<Record<ProviderDriver, string>> = {
   grok: 'Grok',
   opencode: 'OpenCode',
   cursor: 'Cursor',
+  githubCopilot: 'GitHub Copilot',
+  antigravity: 'Antigravity',
+  kiro: 'Kiro',
+  pi: 'Pi',
+  muse: 'Muse Code',
+  fx: 'fx',
+  acpRegistry: 'ACP Registry',
 };
 
 export const DEFAULT_BINARY: Readonly<Record<ProviderDriver, string>> = {
@@ -97,6 +132,13 @@ export const DEFAULT_BINARY: Readonly<Record<ProviderDriver, string>> = {
   grok: 'grok',
   opencode: 'opencode',
   cursor: 'cursor-agent',
+  githubCopilot: 'copilot',
+  antigravity: 'agy',
+  kiro: 'kiro-cli',
+  pi: 'pi',
+  muse: 'muse',
+  fx: 'fx',
+  acpRegistry: '',
 };
 
 export function emptyConfig(driver: ProviderDriver): ProviderInstanceConfig {
@@ -108,9 +150,14 @@ export function emptyConfig(driver: ProviderDriver): ProviderInstanceConfig {
     environment: {},
     customModels: [],
     hiddenModels: [],
+    agentId: '',
   };
 }
 
 export function isProviderDriver(value: unknown): value is ProviderDriver {
   return typeof value === 'string' && (PROVIDER_DRIVERS as readonly string[]).includes(value);
+}
+
+export function usesAcpChat(driver: ProviderDriver): boolean {
+  return driver === 'antigravity' || driver === 'acpRegistry';
 }

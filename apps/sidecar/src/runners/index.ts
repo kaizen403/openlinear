@@ -2,6 +2,7 @@ import type { AgentRunner, RunnerId } from '@openlinear/execution-core';
 import { OpenCodeRunner } from './opencode/index';
 import { CodexRunner } from './codex/index';
 import { ClaudeCodeRunner } from './claude-code/index';
+import { CLI_RUNNER_SPECS, CliAgentRunner } from './cli/index';
 import { getRunnerCatalogue, type RunnerCatalogue, type RunnerCatalogueEntry } from './catalogue';
 import { resolveAgentId } from '../engine/resolve-agent';
 
@@ -12,6 +13,7 @@ export function getRunnerRegistry(): Map<string, AgentRunner> {
     registry.set('opencode', new OpenCodeRunner());
     registry.set('codex', new CodexRunner());
     registry.set('claude-code', new ClaudeCodeRunner());
+    for (const spec of CLI_RUNNER_SPECS) registry.set(spec.id, new CliAgentRunner(spec));
   }
   return registry;
 }

@@ -19,10 +19,16 @@ export function resolveConfiguredPath(value: string, home: string): string | nul
   return isAbsolute(expanded) ? resolve(expanded) : resolve(home, expanded);
 }
 
-export function defaultHomeFor(driver: 'codex' | 'claudeAgent' | 'grok' | 'opencode' | 'cursor', home: string): string | null {
+export function defaultHomeFor(driver: string, home: string): string | null {
   if (driver === 'codex') return join(home, '.codex');
   if (driver === 'claudeAgent') return join(home, '.claude');
   if (driver === 'grok') return join(home, '.grok');
   if (driver === 'opencode') return join(home, '.local', 'share', 'opencode');
+  if (driver === 'githubCopilot') return join(home, '.copilot');
+  if (driver === 'antigravity') return join(home, '.gemini');
+  if (driver === 'kiro') return join(home, '.kiro');
+  if (driver === 'pi') return join(home, '.pi', 'agent');
+  if (driver === 'muse') return join(home, '.config', 'muse');
+  if (driver === 'fx') return join(home, '.fx');
   return null;
 }

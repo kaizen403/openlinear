@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { sidecarAppDataDir } from '../config/app-data';
 import {
+  DEFAULT_PROVIDER_IDS,
   DRIVER_LABELS,
   emptyConfig,
   isProviderDriver,
@@ -12,14 +13,12 @@ import {
   type ProviderStoreFile,
 } from './types';
 
-const DEFAULT_IDS: readonly ProviderDriver[] = ['codex', 'claudeAgent', 'cursor', 'grok', 'opencode'];
-
 export function providerStorePath(env: NodeJS.ProcessEnv = process.env): string {
   return join(sidecarAppDataDir(env), 'providers.json');
 }
 
 export function defaultInstances(): ProviderInstance[] {
-  return DEFAULT_IDS.map((driver) => ({
+  return DEFAULT_PROVIDER_IDS.map((driver) => ({
     id: driver,
     driver,
     displayName: DRIVER_LABELS[driver],
@@ -62,6 +61,7 @@ function normalizeConfig(driver: ProviderDriver, value: unknown): ProviderInstan
     hiddenModels: Array.isArray(raw.hiddenModels)
       ? raw.hiddenModels.flatMap((item) => typeof item === 'string' && item.trim() ? [item.trim()] : [])
       : [],
+    agentId: asString(raw.agentId),
   };
 }
 

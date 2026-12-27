@@ -36,7 +36,18 @@ import type { ExitInfo, GroupHandle } from './process-group';
  * forwards the file's contents.
  */
 
-export type RunnerProcessId = 'claude-code' | 'codex';
+export type RunnerProcessId =
+  | 'claude-code'
+  | 'codex'
+  | 'cursor'
+  | 'grok'
+  | 'github-copilot'
+  | 'antigravity'
+  | 'kiro'
+  | 'pi'
+  | 'muse'
+  | 'fx'
+  | 'acp';
 
 export interface AttemptDirs {
   root: string;
@@ -210,7 +221,7 @@ function garbageCollect(root: string): void {
   const records = join(root, 'runners', 'records');
   if (!existsSync(records)) return;
   for (const entry of readdirSync(records).slice(0, 1000)) {
-    const match = /^(claude-code|codex)-([0-9a-f]{20})\.json$/.exec(entry);
+    const match = /^(claude-code|codex|cursor|grok|github-copilot|antigravity|kiro|pi|muse|fx|acp)-([0-9a-f]{20})\.json$/.exec(entry);
     if (!match) continue;
     try {
       const meta = JSON.parse(readFileSync(join(records, entry), 'utf8')) as { worktree?: unknown };

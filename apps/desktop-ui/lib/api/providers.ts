@@ -1,6 +1,18 @@
 import { apiFetch } from './fetch';
 
-export type ProviderDriver = 'codex' | 'claudeAgent' | 'grok' | 'opencode' | 'cursor';
+export type ProviderDriver =
+  | 'codex'
+  | 'claudeAgent'
+  | 'grok'
+  | 'opencode'
+  | 'cursor'
+  | 'githubCopilot'
+  | 'antigravity'
+  | 'kiro'
+  | 'pi'
+  | 'muse'
+  | 'fx'
+  | 'acpRegistry';
 
 export interface ProviderCustomModel {
   slug: string;
@@ -15,6 +27,7 @@ export interface ProviderInstanceConfig {
   environment: Record<string, string>;
   customModels: ProviderCustomModel[];
   hiddenModels: string[];
+  agentId: string;
 }
 
 export interface ProviderEffortOption {
@@ -80,12 +93,25 @@ export function updateProvider(
   });
 }
 
-export function createProvider(input: { driver: ProviderDriver; displayName?: string }): Promise<{ provider: ProviderSnapshot }> {
+export function createProvider(input: { driver: ProviderDriver; displayName?: string; agentId?: string; binaryPath?: string }): Promise<{ provider: ProviderSnapshot }> {
   return apiFetch<{ provider: ProviderSnapshot }>('/api/providers', {
     method: 'POST',
     body: JSON.stringify(input),
     sidecar: true,
   });
+}
+
+export interface AcpRegistryAgent {
+  id: string;
+  name: string;
+  version: string;
+  icon: string | null;
+  command: string | null;
+  args: string[];
+}
+
+export function fetchAcpRegistry(): Promise<{ agents: AcpRegistryAgent[] }> {
+  return apiFetch<{ agents: AcpRegistryAgent[] }>('/api/providers/acp-registry', { sidecar: true });
 }
 
 export function deleteProvider(id: string): Promise<{ removed: string }> {
@@ -144,7 +170,7 @@ export function resolveModelSelection(
     const model = provider?.models.find((item) => item.slug === stored.model && !item.hidden);
     if (provider && model) return selectionForModel(provider.id, model, stored);
   }
-  const fallbackOrder = ['codex', 'claudeAgent', 'cursor', 'grok', 'opencode'] as const;
+  const fallbackOrder = ['codex', 'claudeAgent', 'cursor', 'grok', 'opencode', 'muse', 'githubCopilot', 'pi', 'kiro', 'fx', 'antigravity', 'acpRegistry'] as const;
   const ranked = [...providers].sort((left, right) => {
     const leftRank = fallbackOrder.indexOf(left.driver);
     const rightRank = fallbackOrder.indexOf(right.driver);

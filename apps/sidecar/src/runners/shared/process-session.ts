@@ -68,6 +68,8 @@ export abstract class ProcessAgentSession implements AgentSession {
   protected readonly killGraceMs: number;
   private readonly exitAfterTerminalMs: number;
   private readonly signal: AbortSignal;
+  /** CLI runners stream plain text; JSONL adapters keep the default. */
+  protected stdoutMode: 'jsonl' | 'text' = 'jsonl';
 
   abstract get externalId(): string;
 
@@ -144,7 +146,10 @@ export abstract class ProcessAgentSession implements AgentSession {
     const stdoutDone = new Promise<void>((resolve) => {
       resolveStdout = resolve;
     });
-    proc.stdout.on('data', (chunk: Buffer) => splitter.push(chunk));
+    proc.stdout.on('data', (chunk: Buffer) => {
+      if (this.stdoutMode === 'text') this.onText(chunk.toString('utf8'));
+      else splitter.push(chunk);
+    });
     proc.stdout.once('end', () => {
       splitter.end();
       resolveStdout();
@@ -209,6 +214,19 @@ export abstract class ProcessAgentSession implements AgentSession {
   /** Decode one parsed JSON line. Throwing reports `invalid_event`. */
   protected abstract onMessage(value: unknown): void;
 
+  /** Plain-text stdout for CLI runners. Default ignores the chunk. */
+  protected onText(_text: string): void {
+    // JSONL adapters ignore raw text.
+  }
+
+  /**
+   * Called when stdout/process exit before a terminal event. Return true
+   * when the subclass already finished the turn.
+   */
+  protected onStreamsClosed(_exit: ExitInfo): boolean {
+    return false;
+  }
+
   /** Subclass hook: the provider stream ended without a terminal event. */
   protected abstract eofFailure(exit: ExitInfo): { code: string; message: string };
 
@@ -259,6 +277,7 @@ export abstract class ProcessAgentSession implements AgentSession {
 
   private handleStreamsClosed(exit: ExitInfo): void {
     if (this.terminalReached) return;
+    if (this.onStreamsClosed(exit)) return;
     if (this.cancelVia) {
       this.finish([{ t: 'cancel.receipt', via: this.cancelVia, confirmedBy: 'process-exit', exitCode: exit.code, exitSignal: exit.signal }], 'interrupted');
       return;

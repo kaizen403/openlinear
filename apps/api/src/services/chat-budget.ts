@@ -180,7 +180,15 @@ async function measure(db: Db, workspaceId: string, userId: string, periodStart:
         AND "provider" NOT LIKE 'claudeAgent-%'
         AND "provider" NOT LIKE 'cursor-%'
         AND "provider" NOT LIKE 'grok-%'
-        AND "provider" NOT LIKE 'opencode-%'`,
+        AND "provider" NOT LIKE 'opencode-%'
+        AND "provider" NOT LIKE 'githubCopilot-%'
+        AND "provider" NOT LIKE 'antigravity-%'
+        AND "provider" NOT LIKE 'kiro-%'
+        AND "provider" NOT LIKE 'pi-%'
+        AND "provider" NOT LIKE 'muse-%'
+        AND "provider" NOT LIKE 'fx-%'
+        AND "provider" NOT LIKE 'acpRegistry-%'
+        AND "provider" NOT LIKE 'acp-%'`,
     db.$queryRaw<Array<Record<string, unknown>>>`
       SELECT
         SUM(GREATEST("reservedUsd" - "consumedUsd", 0)) AS "wsUsd",

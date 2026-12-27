@@ -7,6 +7,7 @@ import { resolvePersistenceMode } from '../persistence/store';
 import { ensureModelConfigured } from '../services/opencode-model';
 import { ClaudeCodeRunner } from '../runners/claude-code/index';
 import { CodexRunner } from '../runners/codex/index';
+import { CLI_RUNNER_SPECS, CliAgentRunner } from '../runners/cli/index';
 import { createApiControlPlane } from './control-plane';
 import { registerRunService, resolveRunEngineMode, runEngineExplicit } from './engine-mode';
 import { crashHookFromEnv } from './faults';
@@ -83,6 +84,7 @@ export function getRunService(): RunService {
     ['opencode', createOpenCodeRuntime()],
     ['claude-code', createProcessRuntime(new ClaudeCodeRunner())],
     ['codex', createProcessRuntime(new CodexRunner())],
+    ...CLI_RUNNER_SPECS.map((spec) => [spec.id, createProcessRuntime(new CliAgentRunner(spec))] as const),
   ]);
   runtimes = engineRuntimes;
   service = new RunService({

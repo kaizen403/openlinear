@@ -17,6 +17,15 @@ export const RUNNER_LABELS: Readonly<Record<RunnerId, string>> = {
   opencode: 'OpenCode',
   'claude-code': 'Claude Code',
   codex: 'Codex',
+  cursor: 'Cursor',
+  grok: 'Grok',
+  'github-copilot': 'GitHub Copilot',
+  antigravity: 'Antigravity',
+  kiro: 'Kiro',
+  pi: 'Pi',
+  muse: 'Muse Code',
+  fx: 'fx',
+  acp: 'ACP Registry',
 };
 
 const CACHE_MS = 30_000;

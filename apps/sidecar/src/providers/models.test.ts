@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { mergeProviderModels, parseCodexModelsCache, parseListedModels, parseOpenCodeModels } from './models';
+import {
+  mergeProviderModels,
+  parseClaudeCatalog,
+  parseCodexModelsCache,
+  parseCopilotModels,
+  parseFxModels,
+  parseKiroModels,
+  parseListedModels,
+  parseMuseCatalog,
+  parseOpenCodeModels,
+  parsePiModels,
+} from './models';
 import { emptyConfig, type ProviderInstance } from './types';
 
 describe('provider model discovery', () => {
@@ -42,6 +53,25 @@ describe('provider model discovery', () => {
       { slug: 'grok-4.6', name: 'grok-4.6' },
       { slug: 'grok-4.7', name: 'Grok 4.7' },
     ]);
+  });
+
+  it('parses T3-style catalogs for the added providers', () => {
+    expect(parseKiroModels({
+      default_model: 'auto',
+      models: [{ model_id: 'auto', model_name: 'Auto' }, { model_id: 'claude-sonnet-5.5', model_name: 'Sonnet 5.5' }],
+    }).map((model) => model.slug)).toEqual(['default', 'claude-sonnet-5.5']);
+    expect(parseFxModels({ ids: ['gpt-5'], models: [{ id: 'gpt-5', name: 'GPT-5', efforts: ['low', 'high'] }] }, 'gateway', 'Vercel AI Gateway')).toEqual([
+      { slug: 'gateway/gpt-5', name: 'Vercel AI Gateway: GPT-5', efforts: [{ id: 'low', label: 'Low' }, { id: 'high', label: 'High' }], defaultEffort: 'low' },
+    ]);
+    expect(parseMuseCatalog({
+      rows: [{ model_id: 'muse-spark-1.3', display_label: 'Muse Spark 1.3', visibility: 'visible', context_limit: 1000, reasoning_effort_variants: [{ tier: 'high' }] }],
+    })[0]).toMatchObject({ slug: 'muse-spark-1.3', name: 'Muse Spark 1.3', defaultEffort: 'high', contextWindow: 1000 });
+    expect(parsePiModels({ data: { models: [{ provider: 'anthropic', id: 'pi-fast', name: 'Pi Fast', thinkingLevels: ['low', 'high'] }] } })[0]?.slug).toBe('anthropic/pi-fast');
+    expect(parseCopilotModels({ models: [{ id: 'gpt-5.4', name: 'GPT-5.4' }] })).toEqual([{ slug: 'gpt-5.4', name: 'GPT-5.4' }]);
+    expect(parseCopilotModels({ models: [{ provider: 'gateway', id: 'team/large', name: 'Team Large' }] })).toEqual([{ slug: 'gateway/team/large', name: 'Team Large' }]);
+    expect(parseClaudeCatalog({
+      catalog: { config: { models: [{ id: 'claude-opus-5-5', name: 'Opus 5.5', runtime: { max_input_tokens: 1000000, default_effort: 'medium', effort_levels: ['low', 'high'] }, fast_mode: { type: 'toggle' } }] } },
+    })[0]).toMatchObject({ slug: 'claude-opus-5-5', name: 'Opus 5.5', supportsFast: true, contextWindow: 1000000 });
   });
 
   it('merges custom models and marks hidden ones', () => {

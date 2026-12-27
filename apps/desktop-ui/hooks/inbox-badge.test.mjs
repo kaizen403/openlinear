@@ -40,6 +40,9 @@ vi.mock('@/hooks/use-project', () => ({
 vi.mock('@/hooks/use-workspace', () => ({
   useWorkspace: () => ({ activeWorkspace: { id: 'w1', name: 'One', role: 'owner' }, workspaces: [{ id: 'w1', name: 'One', role: 'owner' }], setActiveWorkspace: vi.fn(), isLoading: false, refreshWorkspaces: vi.fn() }),
 }))
+vi.mock('@/hooks/use-chat-runtime', () => ({
+  useChatRuntime: () => ({ isRunning: false }),
+}))
 vi.mock('@/providers/sse-provider', async () => {
   const React = await import('react')
   return {

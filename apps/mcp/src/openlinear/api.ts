@@ -369,7 +369,7 @@ export interface CreateTaskBody {
   labelIds?: string[];
   dueDate?: string | null;
   model?: string | null;
-  /** FE-02: agent runner (`opencode` | `claude-code` | `codex`); the API refuses anything else. */
+  /** FE-02: agent runner (`opencode` | `claude-code` | `codex` | `cursor` | `grok` | `github-copilot` | `antigravity` | `kiro` | `pi` | `muse` | `fx` | `acp`); the API refuses anything else. */
   agent?: string | null;
   /** Team members; the first becomes the primary assignee (`assigneeId`). */
   assigneeIds?: string[];

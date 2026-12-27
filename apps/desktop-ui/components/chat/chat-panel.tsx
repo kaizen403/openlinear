@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { Plus, Pencil } from "lucide-react"
 import { useProject } from "@/hooks/use-project"
 import { useChatSessions } from "@/hooks/use-chat-sessions"
-import { useChatStream } from "@/hooks/use-chat-stream"
+import { useChatRuntime } from "@/hooks/use-chat-runtime"
 import { useChatPanelHandoff } from "@/hooks/use-chat-panel-handoff"
 import { useWorkspace } from "@/hooks/use-workspace"
 import {
@@ -17,7 +17,6 @@ import {
   ScopePicker,
   useProviderModelSelection,
 } from "@/components/chat"
-import { fetchChatSession } from "@/lib/api/chat"
 
 type ChatPanelProps = {
   showHeader?: boolean
@@ -34,8 +33,12 @@ export function ChatPanel({ showHeader = true, className }: ChatPanelProps) {
   const [titleDraft, setTitleDraft] = useState("")
   const modelPicker = useProviderModelSelection()
   const selectedModel = modelPicker.selection
-  const { messages, status, streamingContent, activeToolCalls, send, stop, reset, loadHistory, controls, sessionUsage } = useChatStream({ model: selectedModel })
+  const { messages, status, streamingContent, activeToolCalls, send, stop, controls, sessionUsage, isRunning, setModel } = useChatRuntime()
   const titleInputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (selectedModel) setModel(selectedModel)
+  }, [selectedModel, setModel])
 
   const activeSession = sessions.find((s) => s.id === activeSessionId)
   const displayTitle = activeSession?.title || "New chat"
@@ -57,16 +60,9 @@ export function ChatPanel({ showHeader = true, className }: ChatPanelProps) {
     setEditingTitle(false)
   }, [activeSessionId, titleDraft, activeSession?.title, renameSession])
 
-  const handleLoadSession = useCallback(async (sessionId: string) => {
+  const handleLoadSession = useCallback((sessionId: string) => {
     setActiveSessionId(sessionId)
-    reset()
-    try {
-      const session = await fetchChatSession(sessionId)
-      if (session.messages) {
-        loadHistory(session.messages, sessionId, { confirmations: session.confirmations ?? [] })
-      }
-    } catch {}
-  }, [setActiveSessionId, reset, loadHistory])
+  }, [setActiveSessionId])
 
   const handleSend = useCallback(async (content: string, attachmentIds?: string[], model?: { instanceId: string; model: string; effort?: string; contextWindow?: number; fast?: boolean } | null) => {
     if (!activeProject) return
@@ -87,8 +83,7 @@ export function ChatPanel({ showHeader = true, className }: ChatPanelProps) {
 
   const handleNewChat = useCallback(() => {
     setActiveSessionId(null)
-    reset()
-  }, [setActiveSessionId, reset])
+  }, [setActiveSessionId])
 
   const handoffDrainedRef = useRef(false)
   useEffect(() => {
@@ -101,8 +96,8 @@ export function ChatPanel({ showHeader = true, className }: ChatPanelProps) {
     }
   }, [activeProject, consumeQuery, handleSend])
 
-  const hasMessages = messages.length > 0
-  const isStreaming = status === "streaming"
+  const isStreaming = status === "streaming" || isRunning
+  const hasMessages = messages.length > 0 || isStreaming
   const isThinking = isStreaming && !streamingContent
   const composerPlaceholder = activeProject
     ? `Ask about ${activeProject.name.toLowerCase()}...`
@@ -192,6 +187,7 @@ export function ChatPanel({ showHeader = true, className }: ChatPanelProps) {
             <ChatSessionStrip
               sessions={sessions}
               activeSessionId={activeSessionId}
+              runningSessionId={isRunning ? activeSessionId : null}
               onSelect={handleLoadSession}
               className="mt-2 max-w-3xl mx-auto"
             />
@@ -217,6 +213,7 @@ export function ChatPanel({ showHeader = true, className }: ChatPanelProps) {
               <ChatSessionStrip
                 sessions={sessions}
                 activeSessionId={activeSessionId}
+                runningSessionId={isRunning ? activeSessionId : null}
                 onSelect={handleLoadSession}
                 className="justify-center"
               />

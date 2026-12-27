@@ -80,7 +80,7 @@ describe('FE-02 runner selection', () => {
   it('refuses unknown runners at write time', async () => {
     const refused = await api('POST', '/api/tasks', { title: 'Bad runner', projectId, agent: 'gpt-engineer' });
     expect(refused.status).toBe(400);
-    expect(JSON.stringify(refused.body)).toContain('Agent must be one of opencode, claude-code, codex');
+    expect(JSON.stringify(refused.body)).toContain('Agent must be one of opencode, claude-code, codex, cursor, grok, github-copilot, antigravity, kiro, pi, muse, fx, acp');
     const created = await api('POST', '/api/tasks', { title: 'Good runner', projectId });
     expect((await api('PATCH', `/api/tasks/${created.body.id as string}`, { agent: 'devin' })).status).toBe(400);
   });

@@ -230,7 +230,10 @@ describe('runner registry and catalogue', () => {
     expect(pickRunner({ projectDefaultAgent: 'openai-codex' }).id).toBe('codex');
     expect(pickRunner({}).id).toBe('opencode');
     expect(() => pickRunner({ taskAgent: 'gpt-pilot' })).toThrow('The selected agent runner is unknown');
-    expect([...getRunnerRegistry().keys()]).toEqual(['opencode', 'codex', 'claude-code']);
+    expect([...getRunnerRegistry().keys()]).toEqual([
+      'opencode', 'codex', 'claude-code',
+      'cursor', 'grok', 'github-copilot', 'antigravity', 'kiro', 'pi', 'muse', 'fx', 'acp',
+    ]);
   });
 
   it('describes every runner with capabilities, features, bounded health and the sandbox state', async () => {

@@ -6,6 +6,9 @@ import { resolveCodexSession, resolveClaudeSession } from './session';
 import { resolveProviderBinary, runtimePathsFor } from './detect';
 import { resolveUserHome } from './paths';
 import { ensureProviderStore } from './store';
+import { acpLaunchFor, promptAcp } from './acp';
+import { ensureAcpAgentInstalled, fetchAcpRegistry } from './acp-registry';
+import { usesAcpChat } from './types';
 import {
   TOOL_JSON_CONTRACT,
   formatToolCatalogue,
@@ -232,6 +235,38 @@ export function chatArgv(
       env: { ...instance.config.environment },
     };
   }
+  if (instance.driver === 'muse') {
+    const args = ['exec', '--model', model, '--approval-mode', 'never', '--disable-write', '--disable-shell', '--disable-web-tools'];
+    if (options.effort) args.push('--reasoning-effort', options.effort);
+    args.push(prompt);
+    return { binary, args, env: { MUSE_NO_AUTO_UPDATE: '1', ...instance.config.environment } };
+  }
+  if (instance.driver === 'githubCopilot') {
+    return {
+      binary,
+      args: ['-p', prompt, '--model', model],
+      env: { ...instance.config.environment },
+    };
+  }
+  if (instance.driver === 'pi') {
+    const args = ['-p', '--model', model];
+    if (options.effort) args.push('--thinking', options.effort);
+    args.push(prompt);
+    return { binary, args, env: { ...instance.config.environment } };
+  }
+  if (instance.driver === 'kiro') {
+    const args = ['chat', '--model', model === 'default' ? 'auto' : model, '--no-interactive'];
+    args.push(prompt);
+    return { binary, args, env: { KIRO_NO_AUTO_UPDATE: '1', ...instance.config.environment } };
+  }
+  if (instance.driver === 'fx') {
+    const args = ['-p', prompt, '--model', model];
+    if (options.effort) args.push('--effort', options.effort);
+    return { binary, args, env: { ...instance.config.environment } };
+  }
+  if (instance.driver === 'antigravity' || instance.driver === 'acpRegistry') {
+    return { binary, args: acpLaunchFor(instance.driver, binary).args, env: { ...instance.config.environment } };
+  }
   // OpenCode `run` has no read-only or no-tools flag; cwd stays a temp empty dir.
   return { binary, args: ['run', '--model', model, prompt], env: { ...instance.config.environment } };
 }
@@ -269,6 +304,41 @@ export async function runProviderChat(input: {
   }
   const toolsEnabled = Boolean(input.tools?.length);
   const prompt = buildProviderChatPrompt(input.messages, input.context, input.tools);
+  if (usesAcpChat(instance.driver)) {
+    let binary = resolveProviderBinary(instance, env);
+    let extraArgs: string[] = [];
+    if (!binary && instance.driver === 'acpRegistry' && instance.config.agentId) {
+      const agents = await fetchAcpRegistry();
+      const agent = agents.find((item) => item.id === instance.config.agentId);
+      if (!agent) throw new ProviderChatError(LOCAL_PROVIDER_MISSING, `${instance.displayName} is not in the ACP Registry`);
+      const installed = await ensureAcpAgentInstalled(agent, env);
+      binary = installed.binary;
+      extraArgs = installed.args;
+    }
+    if (!binary) throw new ProviderChatError(LOCAL_PROVIDER_MISSING, `${instance.displayName} CLI is not installed`);
+    const launch = acpLaunchFor(instance.driver, binary, extraArgs);
+    const cwd = mkdtempSync(join(tmpdir(), 'ol-provider-chat-'));
+    try {
+      const content = await promptAcp({
+        binary,
+        args: launch.args,
+        env: hostEnv(env, instance.config.environment) as NodeJS.ProcessEnv,
+        cwd,
+      }, prompt, input.model, 120_000, input.onDelta);
+      if (!toolsEnabled) return { kind: 'text', content };
+      const calls = parseProviderToolStdout(content);
+      if (calls) return { kind: 'tool_calls', calls };
+      return { kind: 'text', content };
+    } catch (error) {
+      throw classifyProviderChatError(
+        error instanceof Error ? error.message : 'ACP chat failed',
+        instance.displayName,
+        input.model,
+      );
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  }
   const launch = chatArgv(instance, input.model, prompt, {
     effort: input.effort,
     contextWindow: input.contextWindow,

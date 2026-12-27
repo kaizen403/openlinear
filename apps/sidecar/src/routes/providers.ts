@@ -5,6 +5,7 @@ import { isProviderChatError, runProviderChat } from '../providers/chat';
 import { snapshotProvider } from '../providers/detect';
 import { listProviderModels } from '../providers/models';
 import { extraCodexShadowHome, ensureProviderStore, writeProviderStore } from '../providers/store';
+import { fetchAcpRegistry } from '../providers/acp-registry';
 import {
   isMalformedToolCallError,
   parseChatMessages as parseProtocolMessages,
@@ -104,6 +105,16 @@ export function createProvidersRouter(deps: { env?: NodeJS.ProcessEnv } = {}): R
   const router = Router();
   router.use(requireSidecarAuth);
 
+  router.get('/acp-registry', async (_req: Request, res: Response, next: NextFunction) => {
+    try {
+      const agents = await fetchAcpRegistry();
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ agents });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   router.get('/', async (_req: Request, res: Response, next: NextFunction) => {
     try {
       const store = ensureProviderStore(env);
@@ -195,16 +206,23 @@ export function createProvidersRouter(deps: { env?: NodeJS.ProcessEnv } = {}): R
       const displayName = typeof req.body?.displayName === 'string' && req.body.displayName.trim()
         ? req.body.displayName.trim()
         : DRIVER_LABELS[driver];
+      const agentId = typeof req.body?.agentId === 'string' ? req.body.agentId.trim() : '';
+      const binaryPath = typeof req.body?.binaryPath === 'string' ? req.body.binaryPath.trim() : '';
       const instance: ProviderInstance = {
-        id: base,
+        id: driver === 'acpRegistry' && agentId ? `acp-${agentId}`.slice(0, 64) : base,
         driver,
         displayName,
         enabled: true,
         config: {
           ...emptyConfig(driver),
           shadowHomePath: driver === 'codex' ? extraCodexShadowHome(base, env) : '',
+          ...(agentId ? { agentId } : {}),
+          ...(binaryPath ? { binaryPath } : {}),
         },
       };
+      if (store.instances.some((item) => item.id === instance.id)) {
+        throw new HttpError(409, 'PROVIDER_EXISTS', 'That provider id already exists');
+      }
       store.instances.push(instance);
       writeProviderStore(store, env);
       res.status(201).json({ provider: publicSnapshot(await snapshotWithModels(instance, env)) });

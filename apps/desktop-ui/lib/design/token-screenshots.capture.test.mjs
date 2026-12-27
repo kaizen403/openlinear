@@ -90,6 +90,13 @@ vi.mock('@/hooks/use-chat-sessions', () => ({
   }),
 }))
 vi.mock('@/hooks/use-chat-stream', () => ({ useChatStream: () => fixture.chat }))
+vi.mock('@/hooks/use-chat-runtime', () => ({
+  useChatRuntime: () => ({
+    ...fixture.chat,
+    isRunning: fixture.chat?.status === 'streaming',
+    setModel: () => {},
+  }),
+}))
 vi.mock('@/components/markdown-view', async () => {
   const { createElement } = await import('react')
   return {

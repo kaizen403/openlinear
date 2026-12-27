@@ -6,7 +6,7 @@ import { usePathname, useSearchParams, useRouter } from "next/navigation"
 import { useTheme } from "next-themes"
 import {
     Home, Inbox, Layers, Settings,
-    PanelLeftClose, LogOut, Archive, Brain, BarChart3, X,
+    PanelLeftClose, LogOut, Archive, Brain, BarChart3, X, Loader2,
     ChevronRight, ChevronDown, Hexagon, Plus,
     ChevronsUpDown, Building2, Users, FolderKanban, Columns3,
     User as UserIcon, Sun, Moon, Monitor,
@@ -18,6 +18,7 @@ import { useWorkspace } from "@/hooks/use-workspace"
 import { cn } from "@/lib/utils"
 import { BRAND_COLORS } from "@/lib/design-tokens"
 import { useUnreadNotificationCount } from "@/hooks/use-notifications"
+import { useChatRuntime } from "@/hooks/use-chat-runtime"
 import { unreadCountQuery } from "@/lib/query/notifications"
 import { useAppQueryClient } from "@/lib/query/use-app-query-client"
 import { JiraLogo, LinearLogo } from "@/components/brand/integration-logos"
@@ -227,6 +228,7 @@ export function Sidebar({ open, onClose, width }: SidebarProps) {
     const searchParams = useSearchParams()
     const router = useRouter()
     const { user, isAuthenticated, isLoading, logout } = useAuth()
+    const { isRunning: chatIsRunning } = useChatRuntime()
     const { activeProject, projects, setActiveProject } = useProject()
     const { setTheme } = useTheme()
     const [isTauri, setIsTauri] = useState(false)
@@ -359,9 +361,12 @@ export function Sidebar({ open, onClose, width }: SidebarProps) {
 
             <nav className="flex-1 overflow-y-auto py-2 min-w-0">
                 <div className="px-3 space-y-0.5">
-                    <Link href="/" className={navItemClass(isHomeNoFilter)}>
+                    <Link href="/" className={navItemClass(isHomeNoFilter)} aria-label={chatIsRunning ? "Home, chat is running" : undefined}>
                         <Home className="w-4 h-4 flex-shrink-0" />
                         <span>Home</span>
+                        {chatIsRunning && (
+                            <Loader2 className="ml-auto h-3.5 w-3.5 animate-spin motion-reduce:animate-none text-linear-accent" aria-hidden="true" />
+                        )}
                     </Link>
                     <Link href="/inbox" className={navItemClass(pathname === "/inbox")}>
                         <Inbox className="w-4 h-4 flex-shrink-0" />

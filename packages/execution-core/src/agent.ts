@@ -1,4 +1,16 @@
-export type RunnerId = 'opencode' | 'claude-code' | 'codex';
+export type RunnerId =
+  | 'opencode'
+  | 'claude-code'
+  | 'codex'
+  | 'cursor'
+  | 'grok'
+  | 'github-copilot'
+  | 'antigravity'
+  | 'kiro'
+  | 'pi'
+  | 'muse'
+  | 'fx'
+  | 'acp';
 
 export interface TokenUsage {
   input: number;

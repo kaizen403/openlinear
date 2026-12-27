@@ -2,12 +2,13 @@
 
 import { useState } from "react";
 import { cn } from "@/lib/utils";
-import { MessageSquare, ChevronRight } from "lucide-react";
+import { MessageSquare, ChevronRight, Loader2 } from "lucide-react";
 import type { ChatSession } from "@/lib/api/chat";
 
 interface ChatSessionStripProps {
   sessions: ChatSession[];
   activeSessionId: string | null;
+  runningSessionId?: string | null;
   onSelect: (id: string) => void;
   className?: string;
 }
@@ -23,7 +24,7 @@ function relativeTime(dateStr: string): string {
   return `${days}d`;
 }
 
-export function ChatSessionStrip({ sessions, activeSessionId, onSelect, className }: ChatSessionStripProps) {
+export function ChatSessionStrip({ sessions, activeSessionId, runningSessionId = null, onSelect, className }: ChatSessionStripProps) {
   const [expanded, setExpanded] = useState(false);
 
   if (sessions.length === 0) return null;
@@ -43,6 +44,7 @@ export function ChatSessionStrip({ sessions, activeSessionId, onSelect, classNam
             key={session.id}
             type="button"
             onClick={() => onSelect(session.id)}
+            aria-label={session.id === runningSessionId ? `${session.title || "New chat"} is running` : undefined}
             className={cn(
               "flex items-center gap-1.5 shrink-0 rounded-sm px-2.5 py-1 text-xs transition-colors",
               session.id === activeSessionId
@@ -50,7 +52,11 @@ export function ChatSessionStrip({ sessions, activeSessionId, onSelect, classNam
                 : "text-linear-text-tertiary hover:text-linear-text-secondary hover:bg-linear-bg-secondary"
             )}
           >
-            <MessageSquare className="h-3 w-3" />
+            {session.id === runningSessionId ? (
+              <Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none text-linear-accent" aria-hidden="true" />
+            ) : (
+              <MessageSquare className="h-3 w-3" />
+            )}
             <span className="max-w-[120px] truncate">
               {session.title || "New chat"}
             </span>

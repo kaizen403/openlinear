@@ -11,7 +11,7 @@ export const id = (what: string) => z.guid().describe(`${what} UUID`);
 export const IssueStatus = z.enum(['todo', 'in_progress', 'done', 'cancelled']);
 export const IssuePriority = z.enum(['low', 'medium', 'high']);
 /** FE-02: the agent runners the execution engine knows (the API refuses anything else). */
-export const AgentRunner = z.enum(['opencode', 'claude-code', 'codex']);
+export const AgentRunner = z.enum(['opencode', 'claude-code', 'codex', 'cursor', 'grok', 'github-copilot', 'antigravity', 'kiro', 'pi', 'muse', 'fx', 'acp']);
 export const ProjectStatus = z.enum(['planned', 'in_progress', 'paused', 'completed', 'cancelled']);
 
 export const HexColor = z

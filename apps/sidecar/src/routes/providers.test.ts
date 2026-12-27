@@ -41,7 +41,10 @@ describe('GET/PATCH /api/providers', () => {
     const listed = await fetch(`${base}/api/providers`);
     expect(listed.status).toBe(200);
     const body = await listed.json() as { providers: Array<{ id: string; driver: string; enabled: boolean; models: unknown[] }>; defaultModelSelection: unknown };
-    expect(body.providers.map((item) => item.id)).toEqual(['codex', 'claudeAgent', 'cursor', 'grok', 'opencode']);
+    expect(body.providers.map((item) => item.id)).toEqual([
+      'codex', 'claudeAgent', 'cursor', 'grok', 'opencode',
+      'githubCopilot', 'antigravity', 'kiro', 'pi', 'muse', 'fx',
+    ]);
     expect(body.providers.every((item) => Array.isArray(item.models))).toBe(true);
     expect(body.defaultModelSelection).toBeNull();
 

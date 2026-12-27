@@ -152,6 +152,7 @@ export function useChatStream(options: UseChatStreamOptions = {}) {
   const confirmLocksRef = useRef(new Set<string>());
   const requestsRef = useRef(new Map<string, TurnRequest>());
   const sessionIdRef = useRef<string | null>(null);
+  const [sessionId, setSessionIdState] = useState<string | null>(null);
   const turnRef = useRef<ActiveTurn | null>(null);
   // Bumped by stop/reset/a new send: callbacks of an abandoned stream are ignored.
   const generationRef = useRef(0);
@@ -170,6 +171,11 @@ export function useChatStream(options: UseChatStreamOptions = {}) {
   const setStatus = useCallback((next: StreamStatus) => {
     statusRef.current = next;
     setStatusState(next);
+  }, []);
+
+  const bindSession = useCallback((next: string | null) => {
+    sessionIdRef.current = next;
+    setSessionIdState(next);
   }, []);
 
   const updateConfirmations = useCallback((update: (states: ConfirmationStates) => ConfirmationStates) => {
@@ -300,7 +306,7 @@ export function useChatStream(options: UseChatStreamOptions = {}) {
     // One stream at a time: keep (and mark) whatever an older stream produced.
     if (statusRef.current === 'streaming') stopActive();
 
-    sessionIdRef.current = sessionId;
+    bindSession(sessionId);
     const generation = generationRef.current + 1;
     generationRef.current = generation;
     const isCurrent = () => generationRef.current === generation;
@@ -526,7 +532,7 @@ export function useChatStream(options: UseChatStreamOptions = {}) {
         if (!controller.signal.aborted) complete();
       },
     });
-  }, [finalizeAssistantMessage, isLiveCode, setStatus, settleLateRedemptions, stopActive, updateConfirmations]);
+  }, [bindSession, finalizeAssistantMessage, isLiveCode, setStatus, settleLateRedemptions, stopActive, updateConfirmations]);
 
   const stop = useCallback(() => {
     stopActive();
@@ -609,13 +615,13 @@ export function useChatStream(options: UseChatStreamOptions = {}) {
     setStatus('idle');
     finalizedRef.current = true;
     turnRef.current = null;
-    sessionIdRef.current = null;
+    bindSession(null);
     registryRef.current = new Map();
     confirmLocksRef.current = new Set();
     requestsRef.current = new Map();
     confirmationsRef.current = {};
     setConfirmationsState({});
-  }, [setStatus]);
+  }, [bindSession, setStatus]);
 
   /**
    * Replace the transcript with stored history. `extras` (from the same
@@ -624,7 +630,7 @@ export function useChatStream(options: UseChatStreamOptions = {}) {
    */
   const loadHistory = useCallback((history: ChatMessage[], sessionId?: string, extras: HistoryExtras = {}) => {
     const derived = deriveHistory(history, extras);
-    sessionIdRef.current = sessionId ?? history[0]?.sessionId ?? sessionIdRef.current;
+    bindSession(sessionId ?? history[0]?.sessionId ?? sessionIdRef.current);
     registryRef.current = new Map(derived.confirmations.map(confirmation => [confirmation.code, confirmation]));
     confirmLocksRef.current = new Set(
       Object.entries(derived.states)
@@ -638,7 +644,7 @@ export function useChatStream(options: UseChatStreamOptions = {}) {
     messagesRef.current = derived.messages;
     // A write still settling on the server (reloaded right after a stop).
     if (sessionIdRef.current && hasRefreshableUnknown(derived.messages)) scheduleOutcomeRefresh(sessionIdRef.current);
-  }, [scheduleOutcomeRefresh]);
+  }, [bindSession, scheduleOutcomeRefresh]);
 
   const controls = useMemo<ChatTurnControls>(() => ({
     status,
@@ -651,6 +657,7 @@ export function useChatStream(options: UseChatStreamOptions = {}) {
   const sessionUsage = useMemo<SessionUsage | null>(() => summarizeSessionUsage(messages), [messages]);
 
   return {
+    sessionId,
     messages,
     status,
     streamingContent,
